@@ -19,8 +19,10 @@ on:
         description: >-
           JSON array of downstream packages. Each entry needs `repo`
           (owner/name) and may set `group` (sets the GROUP env for the
-          downstream suite) and `allow_fail` (true keeps a failure from
-          reding the run). Example:
+          downstream suite), `test_args` (array of strings passed to
+          `Pkg.test(test_args=...)`), `timeout_minutes` (overrides the
+          input of that name for this entry) and `allow_fail` (true keeps
+          a failure from reding the run). Example:
           [{"repo":"EpiAware/EpiAwarePackageTools.jl","group":"All"}]
         required: false
         type: string
@@ -40,6 +42,13 @@ on:
         required: false
         type: boolean
         default: false
+      timeout_minutes:
+        description: >-
+          Job timeout in minutes for each downstream. 360 is the GitHub
+          default. A per-entry `timeout_minutes` takes precedence.
+        required: false
+        type: number
+        default: 360
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -50,6 +59,7 @@ jobs:
     if: ${{ inputs.downstreams != '[]' && inputs.downstreams != '' }}
     name: ${{ matrix.downstream.repo }}${{ matrix.downstream.group && format(' ({0})', matrix.downstream.group) || '' }}
     runs-on: ${{ inputs.os }}
+    timeout-minutes: ${{ matrix.downstream.timeout_minutes || inputs.timeout_minutes }}
     # Allow a downstream to opt out of reding the run via allow_fail.
     continue-on-error: ${{ matrix.downstream.allow_fail || false }}
     strategy:
@@ -58,6 +68,8 @@ jobs:
         downstream: ${{ fromJSON(inputs.downstreams) }}
     env:
       GROUP: ${{ matrix.downstream.group || 'All' }}
+      # Joined with `;;` because expressions do not interpret escapes.
+      DOWNSTREAM_TEST_ARGS: ${{ join(matrix.downstream.test_args || fromJSON('[]'), ';;') }}
     steps:
       # Base package (the repo calling this reusable) checks out first.
       - uses: actions/checkout@v7
@@ -74,11 +86,13 @@ jobs:
         shell: julia --color=yes --project=downstream {0}
         run: |
           using Pkg
+          test_args = String.(split(
+            get(ENV, "DOWNSTREAM_TEST_ARGS", ""), ";;"; keepempty = false))
           try
             # Force the downstream onto this PR's version of the base pkg.
             Pkg.develop(PackageSpec(path="."))  # may fail on main deps
             Pkg.update()
-            Pkg.test(coverage=${{ inputs.coverage }})  # may fail on test deps
+            Pkg.test(coverage=${{ inputs.coverage }}, test_args=test_args)  # may fail on test deps
           catch err
             err isa Pkg.Resolve.ResolverError || rethrow()
             # An unresolvable env means a deliberate breaking change by
