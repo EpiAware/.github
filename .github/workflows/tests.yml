@@ -134,6 +134,7 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
       - name: Set JULIA_NUM_THREADS
         if: inputs.julia_threads != ''
+        shell: bash
         run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
       - uses: julia-actions/julia-runtest@v1
         with:
