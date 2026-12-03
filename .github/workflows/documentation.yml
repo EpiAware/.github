@@ -22,6 +22,28 @@ on:
         required: false
         type: number
         default: 45
+      split_deploy:
+        description: >-
+          Build and deploy in separate jobs. The build job runs with env
+          DOCS_SKIP_DEPLOY=true (docs/make.jl builds and skips deploydocs),
+          has a per-ref concurrency group that cancels superseded pull
+          request runs, and uploads docs/build as the `docs-build`
+          artifact. A second `deploy` job in the repository-wide
+          `gh-pages-deploy` group (one runs and one waits, and a third
+          cancels the waiting one) downloads it to
+          docs/build and runs deploy_built_docs() from
+          EpiAwarePackageTools, which needs a version that has it (0.5.0
+          or later) in docs/Project.toml. The deploy job runs in the same
+          workflow run, so Documenter sees the same event, ref and pull
+          request number. False keeps one job that builds and deploys.
+        required: false
+        type: boolean
+        default: false
+      deploy_timeout_minutes:
+        description: 'Job timeout in minutes for the deploy job (split_deploy only)'
+        required: false
+        type: number
+        default: 30
     secrets:
       DOCUMENTER_KEY:
         required: false
@@ -45,14 +67,20 @@ jobs:
     # repository rather than per ref: the collision is between *different*
     # PRs, so a ref-scoped group would not see it. Queued rather than
     # cancelled. Each preview still has to be published.
+    # With split_deploy only the deploy job needs that group, so the build
+    # is keyed per ref and a newer pull request push cancels the older one.
     concurrency:
-      group: gh-pages-deploy-${{ github.repository }}
-      cancel-in-progress: false
+      group: >-
+        ${{ inputs.split_deploy
+            && format('docs-build-{0}-{1}', github.repository, github.ref)
+            || format('gh-pages-deploy-{0}', github.repository) }}
+      cancel-in-progress: ${{ inputs.split_deploy && github.event_name == 'pull_request' }}
     # Docs build/deploy; cap so a hung Documenter run frees the runner.
     # Configurable so MCMC-heavy docs (multi-chain sampling + plots) can raise it.
     timeout-minutes: ${{ inputs.timeout_minutes }}
     env:
       JULIA_NUM_THREADS: ${{ inputs.julia_num_threads }}
+      DOCS_SKIP_DEPLOY: ${{ inputs.split_deploy && 'true' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -65,6 +93,106 @@ jobs:
             Pkg.develop(PackageSpec(path=pwd()))
             Pkg.instantiate()'
       - uses: julia-actions/julia-docdeploy@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
+      - name: Upload built docs
+        if: inputs.split_deploy
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-build
+          path: docs/build
+          overwrite: true
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Comment PR with docs preview
+        if: github.event_name == 'pull_request' && !inputs.split_deploy
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr_number = context.issue.number;
+            const repo_owner = context.repo.owner;
+            const repo_name = context.repo.repo;
+
+            const docs_url = `https://${repo_owner}.github.io/${repo_name}/previews/PR${pr_number}/`;
+
+            const comment_body = `
+            📖 **Documentation preview** is ready!
+
+            View the docs for this PR at: ${docs_url}
+
+            *This preview will be updated automatically when you push new commits.*
+            `;
+
+            // Get existing comments to avoid duplicates
+            const comments = await github.rest.issues.listComments({
+              owner: repo_owner,
+              repo: repo_name,
+              issue_number: pr_number
+            });
+
+            const bot_comment = comments.data.find(comment =>
+              comment.user.login === 'github-actions[bot]' &&
+              comment.body.includes('Documentation preview')
+            );
+
+            if (bot_comment) {
+              // Update existing comment
+              await github.rest.issues.updateComment({
+                owner: repo_owner,
+                repo: repo_name,
+                comment_id: bot_comment.id,
+                body: comment_body
+              });
+            } else {
+              // Create new comment
+              await github.rest.issues.createComment({
+                owner: repo_owner,
+                repo: repo_name,
+                issue_number: pr_number,
+                body: comment_body
+              });
+            }
+
+  deploy:
+    if: inputs.split_deploy
+    needs: Documenter
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: write
+      issues: write
+    name: Deploy documentation
+    runs-on: ubuntu-latest
+    # Every caller pushes to the same `gh-pages` branch, so deploys run one
+    # at a time per repository. GitHub keeps one pending job per group, so
+    # a third deploy cancels the one waiting. Nothing running is cancelled.
+    concurrency:
+      group: gh-pages-deploy-${{ github.repository }}
+      cancel-in-progress: false
+    timeout-minutes: ${{ inputs.deploy_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ inputs.julia_version }}
+      - uses: julia-actions/cache@v3
+      # The deploy only loads EpiAwarePackageTools, so skip precompiling the
+      # docs environment while this job holds the repository-wide lock.
+      - run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+        env:
+          JULIA_PKG_PRECOMPILE_AUTO: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-build
+          path: docs/build
+      - name: Deploy built docs
+        working-directory: docs
+        run: >-
+          julia --project=. -e
+          'using EpiAwarePackageTools; deploy_built_docs()'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
