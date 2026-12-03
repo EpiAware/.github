@@ -33,6 +33,11 @@ on:
         required: false
         type: boolean
         default: true
+      timeout_minutes:
+        description: 'Job timeout in minutes'
+        required: false
+        type: number
+        default: 45
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -41,7 +46,7 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
     # Single test+coverage run; cap so a hung suite frees the runner.
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

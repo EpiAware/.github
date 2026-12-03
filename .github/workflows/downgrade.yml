@@ -27,13 +27,18 @@ on:
         required: false
         type: string
         default: 'skip_quality'
+      timeout_minutes:
+        description: 'Job timeout in minutes'
+        required: false
+        type: number
+        default: 45
 
 jobs:
   downgrade-compat:
     name: Downgrade Compat
     runs-on: ubuntu-latest
     # Single suite against oldest deps; cap to free a hung runner.
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
