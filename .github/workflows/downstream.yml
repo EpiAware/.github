@@ -20,7 +20,11 @@ on:
           JSON array of downstream packages. Each entry needs `repo`
           (owner/name) and may set `group` (sets the GROUP env for the
           downstream suite), `test_args` (array of strings passed to
-          `Pkg.test(test_args=...)`), `timeout_minutes` (integer,
+          `Pkg.test(test_args=...)`), `script` (Julia code run with the
+          downstream project active, after the base package is developed
+          into it, in place of `Pkg.test`; it cannot be combined with
+          `test_args` and is passed through an env var, not the shell),
+          `timeout_minutes` (integer,
           overrides the input of that name for this entry) and
           `allow_fail` (true keeps a failure from reding the run).
           Example:
@@ -71,6 +75,7 @@ jobs:
       GROUP: ${{ matrix.downstream.group || 'All' }}
       # Joined with `;;` because expressions do not interpret escapes.
       DOWNSTREAM_TEST_ARGS: ${{ join(matrix.downstream.test_args || fromJSON('[]'), ';;') }}
+      DOWNSTREAM_SCRIPT: ${{ matrix.downstream.script || '' }}
     steps:
       # Base package (the repo calling this reusable) checks out first.
       - uses: actions/checkout@v7
@@ -89,11 +94,19 @@ jobs:
           using Pkg
           test_args = String.(split(
             get(ENV, "DOWNSTREAM_TEST_ARGS", ""), ";;"; keepempty = false))
+          script = get(ENV, "DOWNSTREAM_SCRIPT", "")
+          if !isempty(script) && !isempty(test_args)
+            error("A downstream entry cannot set both `script` and `test_args`.")
+          end
           try
             # Force the downstream onto this PR's version of the base pkg.
             Pkg.develop(PackageSpec(path="."))  # may fail on main deps
             Pkg.update()
-            Pkg.test(coverage=${{ inputs.coverage }}, test_args=test_args)  # may fail on test deps
+            if isempty(script)
+              Pkg.test(coverage=${{ inputs.coverage }}, test_args=test_args)  # may fail on test deps
+            else
+              include_string(Main, script, "downstream-script")
+            end
           catch err
             err isa Pkg.Resolve.ResolverError || rethrow()
             # An unresolvable env means a deliberate breaking change by
