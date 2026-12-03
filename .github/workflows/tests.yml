@@ -17,7 +17,8 @@ on:
         description: >-
           JSON array of runner OSes for pull_request events. Empty uses
           `os`, so a caller can run pull requests on fewer systems than
-          pushes to the default branch.
+          pushes to the default branch. Dropping an OS that branch
+          protection requires leaves PRs waiting on a check that never runs.
         required: false
         type: string
         default: ''
@@ -86,11 +87,12 @@ on:
         default: 60
       julia_threads:
         description: >-
-          JULIA_NUM_THREADS for the test run. Defaults to 1, which is what
-          a run with the variable unset uses.
+          JULIA_NUM_THREADS for the test run. Empty leaves the variable
+          unset, so Julia picks its own default. Set a value such as '4'
+          or 'auto' to override it.
         required: false
         type: string
-        default: '1'
+        default: ''
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -130,9 +132,10 @@ jobs:
           version: ${{ matrix.julia-version }}
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
+      - name: Set JULIA_NUM_THREADS
+        if: inputs.julia_threads != ''
+        run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
       - uses: julia-actions/julia-runtest@v1
-        env:
-          JULIA_NUM_THREADS: ${{ inputs.julia_threads }}
         with:
           coverage: ${{ env.IS_COVERAGE_CELL }}
           test_args: >-
