@@ -3,65 +3,149 @@
 #
 #   managed files outside .github/  -> a PR, which GITHUB_TOKEN can push
 #   workflows and composite actions -> an issue, which it cannot
-#   reusable SHAs and action pins   -> nothing; those belong to Dependabot
+#   reusable SHAs and action pins   -> Dependabot (see freshen_reusable_refs)
 #
-# The third case never reaches here: scaffold_update's _preserve_reusable_refs
-# and _preserve_action_pins re-emit the destination's existing pins, so a
-# Dependabot bump is not drift. Any remaining diff under .github/workflows is
-# therefore a real change — a new file, a changed trigger, a new input — and
-# GITHUB_TOKEN is refused those paths without the `workflows` permission. So
-# the sync reports them instead of failing, and a maintainer runs
-# scaffold_update locally and pushes with credentials that carry that scope.
+# The third case does not reach the sync as drift: the kit's `update`
+# re-emits the destination's existing pins, so a Dependabot bump is not
+# reverted. Any remaining diff under .github/workflows is a real change (a
+# new file, a changed trigger, a new input). GITHUB_TOKEN is refused those
+# paths without the `workflows` permission, so the sync reports them in an
+# issue instead of failing. A maintainer runs `update` locally and pushes with
+# credentials that carry that scope. No GitHub App or extra secret is needed.
+#
+# Two issues can be opened, both found by a label and edited in place so a
+# problem that repeats every week stays one issue:
+#
+#   `ci` + marker comment  workflow drift the sync cannot push. Closed by the
+#                          first run that finds none.
+#   `template-sync`        the sync itself failed. Closed by the first clean
+#                          run.
+#
+# Kit source. The kit is always EpiAware/EpiAwarePackageTools.jl, never the
+# caller's org. A package that is not the kit installs the latest REGISTERED
+# EpiAwarePackageTools into a throwaway environment, bounded by the
+# `EpiAwarePackageTools` compat entry in its own docs/Project.toml when it has
+# one. The sync therefore never emits code ahead of what the package resolves
+# (EpiAware/EpiAwarePackageTools.jl#541). The kit repo itself (Project.toml
+# name `EpiAwarePackageTools`) uses its own checkout. Set `kit_ref` to install
+# a git ref of the kit instead, for testing an unreleased standard.
+#
+# Caller requirements
+#
+#   permissions:        contents: write, pull-requests: write, issues: write
+#                       (a called workflow cannot exceed the caller's grant)
+#   secrets:            none. The default GITHUB_TOKEN is used throughout.
+#   repository setting: Settings > Actions > General > "Allow GitHub Actions
+#                       to create and approve pull requests" must be on, or
+#                       the PR step fails and the failure issue reports it.
+#
+# Minimal caller (.github/workflows/template-sync.yaml):
+#
+#   name: Template sync
+#   on:
+#     schedule:
+#       - cron: '0 4 * * 1'
+#     workflow_dispatch:
+#     # Only so the `sync` check reports green on a Dependabot PR.
+#     pull_request:
+#   permissions:
+#     contents: write
+#     pull-requests: write
+#     issues: write
+#   jobs:
+#     sync:
+#       uses: EpiAware/.github/.github/workflows/template-sync.yml@<sha>
+#       with:
+#         ad: true
+#
+# On a pull_request event the job is a clean no-op. It only ever pushes to a
+# branch it opened itself, and a Dependabot PR runs with a read-only token and
+# no Actions secrets (#215, #256). It stays a running job rather than an
+# if-skipped one so a required-check gate on `sync` stays satisfied.
 
 name: Template sync
 
 on:
   workflow_call:
     inputs:
-      sync_install:
-        description: >-
-          Julia that loads the kit before scaffold_update is called. The kit
-          dogfoods itself and syncs from its own checked-out project; every
-          other package pulls the kit's newest main into a throwaway env.
-          Which of the two applies is scaffold's decision, so the caller
-          supplies the line rather than this workflow guessing.
-        required: true
-        type: string
       ad:
-        description: 'Pass ad = true to scaffold_update'
+        description: >-
+          Pass ad = true to update, which manages the AD backend test
+          scaffolding. Set it for packages that test AD backends.
         required: false
         type: boolean
         default: false
       benchmarks:
-        description: 'Pass benchmarks = true to scaffold_update'
+        description: >-
+          Pass benchmarks = true or false to update. Empty detects it from the
+          repository.
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: ''
       downgrade_compat:
-        description: 'Pass downgrade_compat = true to scaffold_update'
+        description: >-
+          Pass downgrade_compat = true or false to update. Empty detects it
+          from the repository.
+        required: false
+        type: string
+        default: ''
+      unregistered_sources:
+        description: >-
+          Pass unregistered_sources = true or false to update. Empty detects
+          it from the repository.
+        required: false
+        type: string
+        default: ''
+      org:
+        description: >-
+          Pass org to update, for a package whose GitHub org cannot be
+          detected from its remote. Empty lets update detect it.
+        required: false
+        type: string
+        default: ''
+      freshen_reusable_refs:
+        description: >-
+          Pass freshen_reusable_refs = true to update, which moves each
+          EpiAware/.github reusable pin forward to the newest commit that
+          touched the workflow it wraps. It only ever moves a pin forward, so
+          it cannot revert a Dependabot bump. The resulting workflow change is
+          reported in the drift issue, not pushed. Set false to leave pins
+          to Dependabot entirely.
         required: false
         type: boolean
         default: true
+      kit_ref:
+        description: >-
+          Git ref of EpiAware/EpiAwarePackageTools.jl to install instead of
+          the latest registered release, for example main to test an
+          unreleased standard. Empty installs the registered release. Ignored
+          in the kit repo, which always uses its own checkout.
+        required: false
+        type: string
+        default: ''
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    concurrency:
+      group: template-sync-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: write
       pull-requests: write
       issues: write
+    env:
+      # `gh` otherwise infers the repo from the checked-out git remote, which
+      # is absent if the run failed at or before checkout.
+      GH_REPO: ${{ github.repository }}
     steps:
-      # On a Dependabot PR this runs under a read-only token with no access to
-      # Actions secrets, and the sync could never fix anything from a PR
-      # anyway: it only pushes to a branch it opened itself (#215). So a PR is
-      # a clean no-op that reports green. Kept as a running job rather than an
-      # if-skipped one so a required-check gate on `sync` stays satisfied
-      # (#256). The scheduled run is what detects drift.
       - name: Skip on a pull request
         if: github.event_name == 'pull_request'
         run: |
-          echo "template-sync does not run on a pull request; the scheduled"
-          echo "run detects drift and opens a PR or an issue."
+          echo "template-sync does not run on a pull request: it cannot push"
+          echo "to a branch it did not open (#215), and the Dependabot context"
+          echo "cannot access what a sync needs (#256). The scheduled run"
+          echo "detects drift and opens a PR or an issue."
 
       - uses: actions/checkout@v7
         if: github.event_name != 'pull_request'
@@ -74,26 +158,92 @@ jobs:
       - uses: julia-actions/cache@v3
         if: github.event_name != 'pull_request'
 
-      # scaffold_update reconciles docs/make.jl's deploy_url against the
-      # gh-pages CNAME (a Pages custom domain set out of band); a mismatch
-      # ships a CSS-less site CI cannot otherwise see. The default checkout
-      # does not fetch gh-pages. `|| true` for a repo that never deployed.
+      # update reconciles docs/make.jl's deploy_url against the gh-pages
+      # CNAME (a Pages custom domain set out of band); a mismatch ships a
+      # CSS-less site CI cannot otherwise see. The default checkout does not
+      # fetch gh-pages. `|| true` for a repo that never deployed.
       - name: Fetch gh-pages so the docs custom domain can be reconciled
         if: github.event_name != 'pull_request'
         run: git fetch --depth=1 origin gh-pages || true
 
+      # Inputs reach Julia through the environment, not by splicing them into
+      # the script, so a caller value cannot inject code.
       - name: Re-apply the managed EpiAware standard
         if: github.event_name != 'pull_request'
+        env:
+          # freshen_reusable_refs reads the org's .github through `gh`.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IN_AD: ${{ inputs.ad }}
+          IN_BENCHMARKS: ${{ inputs.benchmarks }}
+          IN_DOWNGRADE_COMPAT: ${{ inputs.downgrade_compat }}
+          IN_UNREGISTERED_SOURCES: ${{ inputs.unregistered_sources }}
+          IN_ORG: ${{ inputs.org }}
+          IN_FRESHEN: ${{ inputs.freshen_reusable_refs }}
+          IN_KIT_REF: ${{ inputs.kit_ref }}
         run: |
-          julia --color=yes -e '
-              using Pkg
-              ${{ inputs.sync_install }}
-              using EpiAwarePackageTools
-              res = scaffold_update(".";
-                  ad = ${{ inputs.ad }},
-                  benchmarks = ${{ inputs.benchmarks }},
-                  downgrade_compat = ${{ inputs.downgrade_compat }})
-              println("re-applied ", length(res.updated), " managed files")'
+          julia --color=yes - <<'JULIA'
+          using Pkg, TOML
+
+          # The kit lives at one fixed address, never under the caller's org.
+          kit_name = "EpiAwarePackageTools"
+          kit_url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"
+
+          project = TOML.parsefile("Project.toml")
+          if get(project, "name", "") == kit_name
+              # The kit syncs from its own checked-out project.
+              Pkg.activate("."); Pkg.instantiate()
+          else
+              # A throwaway env, bounded by the package's own docs compat so
+              # the sync does not emit code its docs build cannot resolve.
+              env_dir = mktempdir()
+              docs_project = joinpath("docs", "Project.toml")
+              bound = isfile(docs_project) ?
+                  get(get(TOML.parsefile(docs_project), "compat", Dict()),
+                      kit_name, nothing) : nothing
+              if bound !== nothing
+                  open(joinpath(env_dir, "Project.toml"), "w") do io
+                      TOML.print(io, Dict("compat" => Dict(kit_name => bound)))
+                  end
+                  println("kit compat bound from docs/Project.toml: ", bound)
+              end
+              Pkg.activate(env_dir)
+              ref = ENV["IN_KIT_REF"]
+              if isempty(ref)
+                  Pkg.add(kit_name)
+              else
+                  Pkg.add(url = kit_url, rev = ref)
+              end
+          end
+
+          using EpiAwarePackageTools
+          # `update` was `scaffold_update` before the kit's #294 rename.
+          update_fn = isdefined(EpiAwarePackageTools, :update) ?
+              EpiAwarePackageTools.update : EpiAwarePackageTools.scaffold_update
+
+          # An empty input means "let update detect it".
+          opt(name) = isempty(ENV[name]) ? nothing : parse(Bool, ENV[name])
+          opts = Dict{Symbol, Any}(
+              :ad => parse(Bool, ENV["IN_AD"]),
+              :freshen_reusable_refs => parse(Bool, ENV["IN_FRESHEN"]),
+          )
+          for (key, name) in (
+                  :benchmarks => "IN_BENCHMARKS",
+                  :downgrade_compat => "IN_DOWNGRADE_COMPAT",
+                  :unregistered_sources => "IN_UNREGISTERED_SOURCES")
+              val = opt(name)
+              val === nothing || (opts[key] = val)
+          end
+          isempty(ENV["IN_ORG"]) || (opts[:org] = ENV["IN_ORG"])
+
+          res = update_fn("."; opts...)
+          println("re-applied ", length(res.updated), " managed files")
+          # Gaps a sync cannot close itself: write-once seeds it cannot
+          # extend, and package-owned prose describing a retired standard.
+          # Printed so they are in the job log and annotated on the run.
+          for w in res.warnings
+              println("::warning::", w)
+          end
+          JULIA
 
       - name: Classify the drift
         if: github.event_name != 'pull_request'
@@ -127,13 +277,14 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           if [ ${#BLOCKED[@]} -gt 0 ]; then
-            printf '%s\n' "${BLOCKED[@]}" > /tmp/blocked-paths.txt
+            printf '%s\n' "${BLOCKED[@]}" > "$RUNNER_TEMP/blocked-paths.txt"
             # Cap the diff so a large drift still yields a readable issue; the
-            # full change is always reproducible with scaffold_update. Written
-            # via a file rather than a pipe: `head` closing the pipe early
-            # would fail `git diff` under pipefail.
-            git diff -- "${BLOCKED[@]}" > /tmp/blocked-full.diff
-            head -c 40000 /tmp/blocked-full.diff > /tmp/blocked-diff.txt
+            # full change is always reproducible with update. Written via a
+            # file rather than a pipe: `head` closing the pipe early would
+            # fail `git diff` under pipefail.
+            git diff -- "${BLOCKED[@]}" > "$RUNNER_TEMP/blocked-full.diff"
+            head -c 40000 "$RUNNER_TEMP/blocked-full.diff" \
+              > "$RUNNER_TEMP/blocked-diff.txt"
           fi
 
           echo "blocked: ${#BLOCKED[@]}, pushable: ${#PUSHABLE[@]}"
@@ -144,7 +295,7 @@ jobs:
         if: github.event_name != 'pull_request'
         id: report
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MARKER: <!-- template-sync-blocked -->
         run: |
           set -euo pipefail
@@ -162,12 +313,15 @@ jobs:
           github.event_name != 'pull_request' &&
           steps.drift.outputs.blocked_count != '0'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXISTING: ${{ steps.report.outputs.issue }}
         run: |
           set -euo pipefail
           MARKER='<!-- template-sync-blocked -->'
           TITLE='ci: managed workflows have drifted from the EpiAware standard'
+          BODY="$RUNNER_TEMP/issue-body.md"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          RUN_URL="$RUN_URL/actions/runs/$GITHUB_RUN_ID"
 
           {
             echo "$MARKER"
@@ -177,40 +331,46 @@ jobs:
             echo "\`.github/workflows\` without the \`workflows\` permission,"
             echo "so this needs a maintainer."
             echo
+            echo "Run: $RUN_URL"
+            echo
             echo "### Fix"
             echo
             echo '```bash'
-            echo "julia --project=. -e 'using EpiAwarePackageTools;"
-            echo "    scaffold_update(\".\")'"
+            echo "julia -e 'using Pkg; Pkg.activate(; temp = true);"
+            echo "    Pkg.add(\"EpiAwarePackageTools\");"
+            echo "    using EpiAwarePackageTools;"
+            echo "    EpiAwarePackageTools.update(\".\")'"
             echo '```'
             echo
-            echo "Then commit and push on a branch. Reusable-workflow SHAs and"
-            echo "action pins are preserved, so this will not revert a"
-            echo "Dependabot bump."
+            echo "Pass the same \`ad\`, \`benchmarks\` and \`org\` options as the"
+            echo "caller of the sync. Then commit and push on a branch."
+            echo "Reusable-workflow SHAs and action pins are preserved, so this"
+            echo "will not revert a Dependabot bump."
             echo
             echo "### Files"
             echo
             echo '```'
-            cat /tmp/blocked-paths.txt
+            cat "$RUNNER_TEMP/blocked-paths.txt"
             echo '```'
             echo
             echo "<details><summary>Diff</summary>"
             echo
             echo '```diff'
-            cat /tmp/blocked-diff.txt
+            cat "$RUNNER_TEMP/blocked-diff.txt"
             echo '```'
             echo
             echo "</details>"
             echo
             echo "_Refreshed by the scheduled template sync._"
-          } > /tmp/issue-body.md
+          } > "$BODY"
 
           if [ -n "$EXISTING" ]; then
-            gh issue edit "$EXISTING" --body-file /tmp/issue-body.md
+            gh issue edit "$EXISTING" --body-file "$BODY"
             echo "Refreshed issue #$EXISTING"
           else
-            gh issue create --title "$TITLE" --label ci \
-              --body-file /tmp/issue-body.md
+            gh label create ci --color ededed \
+              --description "CI and infrastructure" >/dev/null 2>&1 || true
+            gh issue create --title "$TITLE" --label ci --body-file "$BODY"
           fi
 
       # Workflows back in line: close the report so a stale issue does not
@@ -220,7 +380,7 @@ jobs:
           github.event_name != 'pull_request' &&
           steps.drift.outputs.blocked_count == '0'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXISTING: ${{ steps.report.outputs.issue }}
         run: |
           set -euo pipefail
@@ -230,9 +390,9 @@ jobs:
           scheduled template sync."
           fi
 
-      # Everything else: the PR path, unchanged. add-paths keeps the blocked
-      # files out of the commit, so the push succeeds even when both kinds of
-      # drift are present.
+      # Everything else: the PR path. add-paths keeps the blocked files out of
+      # the commit, so the push succeeds even when both kinds of drift are
+      # present.
       - name: Open a PR for the drift CI can push
         if: >-
           github.event_name != 'pull_request' &&
@@ -254,5 +414,89 @@ jobs:
             kit. Package-owned files (unit tests, `qa_config.jl`, AD
             scenarios, `LICENSE`) are never touched.
 
+            Because they are never touched, this sync can leave your own
+            documentation describing the standard as it was. Before merging,
+            check the README and the authored pages under `docs/src/` against
+            what changed here. A formatter, a task name, or a page that moved
+            is a common one. The job log lists any drift the sync could
+            detect but not fix.
+
             Managed workflows are not in this PR: CI cannot push them. If any
             drifted, the sync has opened a separate issue.
+
+      # A clean run means any open failure tracker is stale, so close it.
+      - name: Close the failure issue once a sync lands cleanly
+        if: github.event_name != 'pull_request' && success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
+          open=$(gh issue list --state open --label template-sync \
+            --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$open" ]; then
+            msg="Template sync ran cleanly, so this is resolved:"
+            # `|| true`: a transient API error here must not red a sync that
+            # otherwise worked.
+            gh issue close "$open" --comment "$msg $run_url" || true
+          fi
+
+      # A scheduled run has no audience, so report a failure as an issue
+      # instead of a red X nobody opens (#352). Edited in place, not
+      # duplicated, so a failure repeating every week stays one issue.
+      - name: Report the failure as an issue
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
+          # The kit lives at one fixed address, not under the adopting repo's
+          # own org.
+          kit=https://github.com/EpiAware/EpiAwarePackageTools.jl
+          cat > "$RUNNER_TEMP/failure-issue.md" <<EOF
+          The scheduled template-sync could not bring this repository back in
+          line with the managed EpiAware standard, so its CI infrastructure is
+          drifting from the kit.
+
+          Failing run: $run_url
+
+          ## What to do
+
+          Take one of two routes. Editing the managed file to make the failure
+          go away is not one of them: the next sync re-applies the standard and
+          reverts it.
+
+          1. **Fix the drift here.** Re-apply the standard locally and commit
+             the result. Use the same options as the caller of the sync.
+
+                 julia -e 'using EpiAwarePackageTools;
+                 EpiAwarePackageTools.update(".")'
+
+          2. **Ask the kit for the flexibility.** If \`update\` throws, or it
+             overwrites something this package legitimately needs to keep, that
+             is a gap in the kit rather than something to work around here.
+             Open an issue describing the usage that fails:
+             $kit/issues/new
+
+          If the failing step opened the pull request, check that Settings >
+          Actions > General allows GitHub Actions to create pull requests.
+
+          ---
+
+          Opened and updated by the Template sync workflow. This one issue is
+          edited in place on each failing run, never duplicated, and closed
+          again by the first clean run.
+          EOF
+          gh label create template-sync --force --color ededed \
+            --description "Managed infra has drifted from the kit" >/dev/null
+          open=$(gh issue list --state open --label template-sync \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file "$RUNNER_TEMP/failure-issue.md"
+          else
+            gh issue create --label template-sync \
+              --title "Template sync failed: managed infra has drifted" \
+              --body-file "$RUNNER_TEMP/failure-issue.md"
+          fi
