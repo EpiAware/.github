@@ -479,6 +479,9 @@ jobs:
       # sync that raises none. A failed sync leaves it alone.
       - name: Open, refresh or close the sync-warnings issue
         if: github.event_name != 'pull_request' && success()
+        # A reporting failure is not a sync failure, so it must not open the
+        # template-sync failure issue below.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
