@@ -13,6 +13,14 @@ on:
         required: false
         type: string
         default: '["ubuntu-latest", "windows-latest", "macOS-latest"]'
+      os_pull_request:
+        description: >-
+          JSON array of runner OSes for pull_request events. Empty uses
+          `os`, so a caller can run pull requests on fewer systems than
+          pushes to the default branch.
+        required: false
+        type: string
+        default: ''
       experimental_versions:
         description: 'JSON array of versions allowed to fail'
         required: false
@@ -76,6 +84,13 @@ on:
         required: false
         type: number
         default: 60
+      julia_threads:
+        description: >-
+          JULIA_NUM_THREADS for the test run. Defaults to 1, which is what
+          a run with the variable unset uses.
+        required: false
+        type: string
+        default: '1'
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -98,7 +113,7 @@ jobs:
       fail-fast: ${{ inputs.fail_fast }}
       matrix:
         julia-version: ${{ fromJSON(inputs.julia_versions) }}
-        os: ${{ fromJSON(inputs.os) }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && inputs.os_pull_request != '' && inputs.os_pull_request || inputs.os) }}
     env:
       JULIA_CI_EXPERIMENTAL: ${{ contains(fromJSON(inputs.experimental_versions), matrix.julia-version) }}
       # The one leg that collects and uploads coverage. Instrumentation
@@ -116,6 +131,8 @@ jobs:
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
+        env:
+          JULIA_NUM_THREADS: ${{ inputs.julia_threads }}
         with:
           coverage: ${{ env.IS_COVERAGE_CELL }}
           test_args: >-

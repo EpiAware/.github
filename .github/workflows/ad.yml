@@ -61,6 +61,13 @@ on:
         required: false
         type: boolean
         default: false
+      julia_threads:
+        description: >-
+          JULIA_NUM_THREADS for the AD test run. Defaults to 1, which is what
+          a run with the variable unset uses.
+        required: false
+        type: string
+        default: '1'
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -103,6 +110,8 @@ jobs:
             end
             Pkg.instantiate()'
       - name: Run AD gradient tests
+        env:
+          JULIA_NUM_THREADS: ${{ inputs.julia_threads }}
         run: |
           julia --project="$TEST_PROJECT" \
             --code-coverage=${{ inputs.coverage && 'user' || 'none' }} \
