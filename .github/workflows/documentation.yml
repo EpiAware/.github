@@ -29,7 +29,8 @@ on:
           has a per-ref concurrency group that cancels superseded pull
           request runs, and uploads docs/build as the `docs-build`
           artifact. A second `deploy` job in the repository-wide
-          `gh-pages-deploy` group (queued, never cancelled) downloads it to
+          `gh-pages-deploy` group (one runs and one waits, and a third
+          cancels the waiting one) downloads it to
           docs/build and runs deploy_built_docs() from
           EpiAwarePackageTools, which needs a version that has it (0.5.0
           or later) in docs/Project.toml. The deploy job runs in the same
@@ -38,6 +39,11 @@ on:
         required: false
         type: boolean
         default: false
+      deploy_timeout_minutes:
+        description: 'Job timeout in minutes for the deploy job (split_deploy only)'
+        required: false
+        type: number
+        default: 30
     secrets:
       DOCUMENTER_KEY:
         required: false
@@ -96,6 +102,7 @@ jobs:
         with:
           name: docs-build
           path: docs/build
+          overwrite: true
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -159,23 +166,24 @@ jobs:
       issues: write
     name: Deploy documentation
     runs-on: ubuntu-latest
-    # Every caller pushes to the same `gh-pages` branch, so deploys are
-    # queued one at a time per repository and never cancelled.
+    # Every caller pushes to the same `gh-pages` branch, so deploys run one
+    # at a time per repository. GitHub keeps one pending job per group, so
+    # a third deploy cancels the one waiting. Nothing running is cancelled.
     concurrency:
       group: gh-pages-deploy-${{ github.repository }}
       cancel-in-progress: false
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.deploy_timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ inputs.julia_version }}
       - uses: julia-actions/cache@v3
-      - run: |
-          julia --project=docs -e '
-            using Pkg
-            Pkg.develop(PackageSpec(path=pwd()))
-            Pkg.instantiate()'
+      # The deploy only loads EpiAwarePackageTools, so skip precompiling the
+      # docs environment while this job holds the repository-wide lock.
+      - run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+        env:
+          JULIA_PKG_PRECOMPILE_AUTO: 0
       - uses: actions/download-artifact@v4
         with:
           name: docs-build
