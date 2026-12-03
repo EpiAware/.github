@@ -26,15 +26,27 @@ on:
            {"name": "Enzyme reverse", "tag": "enzyme_reverse",
             "flag": "ad-enzyme-reverse"}]
       julia-version:
-        description: 'Julia version to test on'
+        description: >-
+          Julia version to test on. Used when `julia_versions` is empty.
         required: false
         type: string
         default: '1'
+      julia_versions:
+        description: >-
+          JSON array of Julia versions, for example '["1", "lts"]'. Each
+          backend runs on each version, and job names gain a
+          '(Julia <version>)' suffix when more than one is listed. Takes
+          precedence over `julia-version` when set. Empty means the single
+          `julia-version`. Coverage is uploaded from the first listed
+          version only, so each per-backend flag gets one report.
+        required: false
+        type: string
+        default: ''
       coverage:
         description: >-
           Collect and upload coverage. A second caller on another Julia
           version sets this to false so each per-backend flag gets one
-          report.
+          report. With `julia_versions` only the first version uploads.
         required: false
         type: boolean
         default: true
@@ -92,17 +104,40 @@ on:
         required: false
 
 jobs:
-  # Expands each backend into one matrix cell per shard.
+  # Expands each backend into one matrix cell per shard, and resolves the
+  # Julia versions to run on.
   plan:
     name: Plan AD matrix
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       backends: ${{ steps.expand.outputs.backends }}
+      julia_versions: ${{ steps.versions.outputs.julia_versions }}
+      coverage_version: ${{ steps.versions.outputs.coverage_version }}
+      multi_version: ${{ steps.versions.outputs.multi_version }}
     env:
       BACKENDS: ${{ inputs.backends }}
       SHARDS: ${{ inputs.shards }}
+      JULIA_VERSIONS: ${{ inputs.julia_versions }}
+      JULIA_VERSION: ${{ inputs.julia-version }}
     steps:
+      - id: versions
+        run: |
+          if [ -z "${JULIA_VERSIONS//[[:space:]]/}" ]; then
+            versions=$(jq -cn --arg v "$JULIA_VERSION" '[$v]')
+          else
+            versions=$(jq -c '
+              if type == "array" and length > 0
+                 and all(.[]; type == "string" and length > 0)
+                 and length == (unique | length) then .
+              else error("julia_versions must be a non-empty JSON array of distinct version strings, got \(tojson)")
+              end' <<< "$JULIA_VERSIONS")
+          fi
+          {
+            echo "julia_versions=$versions"
+            echo "coverage_version=$(jq -r '.[0]' <<< "$versions")"
+            echo "multi_version=$(jq 'length > 1' <<< "$versions")"
+          } >> "$GITHUB_OUTPUT"
       - id: expand
         run: |
           expanded=$(jq -c --argjson map "${SHARDS:-null}" '
@@ -118,7 +153,10 @@ jobs:
                              else .name end)} ]' <<< "$BACKENDS")
           echo "backends=$expanded" >> "$GITHUB_OUTPUT"
   ad:
-    name: ${{ matrix.backend.label }}
+    name: >-
+      ${{ matrix.backend.label }}${{
+        needs.plan.outputs.multi_version == 'true'
+        && format(' (Julia {0})', matrix.julia) || '' }}
     needs: plan
     runs-on: ubuntu-latest
     # AD backends (esp. Enzyme) are the slowest legs; cap them so a hung
@@ -133,13 +171,18 @@ jobs:
       fail-fast: ${{ inputs.fail_fast }}
       matrix:
         backend: ${{ fromJSON(needs.plan.outputs.backends) }}
+        julia: ${{ fromJSON(needs.plan.outputs.julia_versions) }}
     env:
       TEST_PROJECT: ${{ inputs.test_project }}
+      # Only the first listed version uploads, so a flag is not counted twice.
+      UPLOAD_COVERAGE: >-
+        ${{ inputs.coverage
+            && matrix.julia == needs.plan.outputs.coverage_version }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
-          version: ${{ inputs.julia-version }}
+          version: ${{ matrix.julia }}
       - uses: julia-actions/cache@v3
       # Julia before 1.11 ignores `[sources]`, so develop the test project's
       # path sources by hand there.
@@ -166,12 +209,10 @@ jobs:
         id: cov
         run: |
           mode=none
-          if [ "$COVERAGE" = true ]; then
+          if [ "$UPLOAD_COVERAGE" = true ]; then
             mode=$(julia -e 'print(VERSION >= v"1.11" ? "@." : "user")')
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
-        env:
-          COVERAGE: ${{ inputs.coverage }}
       - name: Run AD gradient tests
         env:
           AD_SHARD: ${{ matrix.backend.shard }}/${{ matrix.backend.shards }}
@@ -179,11 +220,11 @@ jobs:
           julia --project="$TEST_PROJECT" \
             --code-coverage="${{ steps.cov.outputs.mode }}" \
             "$TEST_PROJECT/runtests.jl" ${{ matrix.backend.tag }}
-      - if: inputs.coverage
+      - if: env.UPLOAD_COVERAGE == 'true'
         uses: julia-actions/julia-processcoverage@v1
         with:
           directories: ${{ inputs.coverage_directories }}
-      - if: inputs.coverage
+      - if: env.UPLOAD_COVERAGE == 'true'
         uses: codecov/codecov-action@v7
         with:
           files: lcov.info
