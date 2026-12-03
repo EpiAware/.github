@@ -27,11 +27,9 @@ caller and overrides only where it genuinely differs.
 |---|---|---|
 | `tests.yml` | Test matrix (Julia versions x OS) + skip_quality | `julia_versions` (`["1","lts","pre"]`), `os` (ubuntu/windows/macOS), `experimental_versions` (`["pre"]`), `skip_quality`, `quality_version`, `fail_fast` |
 | `downgrade.yml` | Test against oldest compatible deps | `julia_version` (`1.10`), `mode` (`deps`), `test_args`, `projects` (`.`) |
-| `coverage.yml` | Single-run coverage + Codecov upload | `julia_version`, `test_args`, `coverage_directories` (`src`), `flags` (`unit`), `fail_ci_if_error` |
 | `documentation.yml` | Documenter build/deploy + PR preview comment | `julia_version`, `julia_num_threads` |
 | `docs-preview-cleanup.yml` | Delete closed-PR previews from gh-pages | `git_user_name`, `git_user_email` (both default to the derived `github-actions[bot]` identity) |
 | `cancel-on-close.yml` | Cancel in-progress/queued runs on a PR's head branch when the PR is closed or merged | `head_ref` (defaults to the event's `pull_request.head.ref`) |
-| `format-check.yml` | Python + pinned JuliaFormatter + pre-commit | `juliaformatter_version` (`2.5.5`), `extra_args` |
 | `tagbot.yml` | JuliaRegistries TagBot | `lookback` (`3`) |
 | `ad.yml` | AD gradient suite, internally matrixed over a backend list | `backends` (default: the six EpiAware backends below), `julia-version`, `test_project` (`test/ad`), `coverage_directories` (`src,ext`), `fail_fast` (`false`) |
 | `ad-backend.yml` | Single-backend AD runner (one check per caller job) | `name`, `tag`, `flag`, `julia-version`, `test_project`, `coverage_directories` |
