@@ -13,13 +13,17 @@
 # issue instead of failing. A maintainer runs `update` locally and pushes with
 # credentials that carry that scope. No GitHub App or extra secret is needed.
 #
-# Two issues can be opened, both found by a label and edited in place so a
+# Three issues can be opened, each found by a label and edited in place so a
 # problem that repeats every week stays one issue:
 #
 #   `ci` + marker comment  workflow drift the sync cannot push. Closed by the
 #                          first run that finds none.
 #   `template-sync`        the sync itself failed. Closed by the first clean
 #                          run.
+#   `sync-warnings`        a successful sync raised warnings from `update`.
+#                          Closed by the first successful run without any. A
+#                          package opts out of a warning, with a reason, in
+#                          its own .github/sync-warnings-ignore.toml.
 #
 # Kit source. The kit is always EpiAware/EpiAwarePackageTools.jl, never the
 # caller's org. A package that is not the kit installs the latest REGISTERED
@@ -251,6 +255,16 @@ jobs:
           for w in res.warnings
               println("::warning::", w)
           end
+          # Handed to the sync-warnings issue step as Markdown bullets. A
+          # kit that predates the opt-out has no `suppressed` field.
+          bullet(s) = "- " * replace(strip(s), "\n" => "\n  ")
+          tmp = ENV["RUNNER_TEMP"]
+          write(joinpath(tmp, "sync-warnings.md"),
+              join(map(bullet, res.warnings), "\n"))
+          suppressed = hasproperty(res, :suppressed) ? res.suppressed : ()
+          write(joinpath(tmp, "sync-suppressed.md"),
+              join([bullet(s.warning) * "\n\n  Reason: " * strip(s.reason)
+                    for s in suppressed], "\n"))
           JULIA
 
       - name: Classify the drift
@@ -458,6 +472,84 @@ jobs:
             # `|| true`: a transient API error here must not red a sync that
             # otherwise worked.
             gh issue close "$open" --comment "$msg $run_url" || true
+          fi
+
+      # Warnings from a successful sync: one issue labelled sync-warnings,
+      # found by label and edited in place, closed by the first successful
+      # sync that raises none. A failed sync leaves it alone.
+      - name: Open, refresh or close the sync-warnings issue
+        if: github.event_name != 'pull_request' && success()
+        # A reporting failure is not a sync failure, so it must not open the
+        # template-sync failure issue below.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
+          warnings="$RUNNER_TEMP/sync-warnings.md"
+          suppressed="$RUNNER_TEMP/sync-suppressed.md"
+          body="$RUNNER_TEMP/sync-warnings-issue.md"
+          # Tolerates the label not existing yet, before the first issue.
+          open=$(gh issue list --state open --label sync-warnings \
+            --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ ! -s "$warnings" ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment \
+                "Template sync raised no warnings, so this is resolved: $run_url"
+            fi
+            exit 0
+          fi
+          {
+            echo "The scheduled template sync succeeded but raised warnings."
+            echo "These are gaps \`update\` cannot close itself."
+            echo
+            echo "Run: $run_url"
+            echo
+            echo "### Warnings"
+            echo
+            cat "$warnings"
+            echo
+            if [ -s "$suppressed" ]; then
+              echo
+              echo "<details><summary>Suppressed warnings</summary>"
+              echo
+              cat "$suppressed"
+              echo
+              echo
+              echo "</details>"
+              echo
+            fi
+            echo "### Opting out"
+            echo
+            echo "To stop a warning this package has decided not to act on, add"
+            echo "an entry to the package-owned"
+            echo "\`.github/sync-warnings-ignore.toml\`."
+            echo "\`match\` is a substring of the warning text and \`reason\`"
+            echo "records why. An entry without a reason fails the sync."
+            echo
+            echo '```toml'
+            echo '[[ignore]]'
+            echo 'match = "text from the warning"'
+            echo 'reason = "why this package does not act on it"'
+            echo '```'
+            echo
+            echo "---"
+            echo
+            echo "Opened and updated by the Template sync workflow. This one"
+            echo "issue is edited in place on each run with warnings, and closed"
+            echo "by the first successful run without any."
+          } > "$body"
+          gh label create sync-warnings --force --color fbca04 \
+            --description "Template sync raised warnings" >/dev/null
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file "$body"
+            echo "Refreshed issue #$open"
+          else
+            gh issue create --label sync-warnings \
+              --title "Template sync raised warnings" \
+              --body-file "$body"
           fi
 
       # A scheduled run has no audience, so report a failure as an issue
