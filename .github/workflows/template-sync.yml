@@ -57,6 +57,7 @@
 #       uses: EpiAware/.github/.github/workflows/template-sync.yml@<sha>
 #       with:
 #         ad: true
+#         # String inputs are quoted, e.g. benchmarks: 'true'.
 #
 # On a pull_request event the job is a clean no-op. It only ever pushes to a
 # branch it opened itself, and a Dependabot PR runs with a read-only token and
@@ -77,21 +78,23 @@ on:
         default: false
       benchmarks:
         description: >-
-          Pass benchmarks = true or false to update. Empty detects it from the
+          Pass benchmarks = true or false to update, as the string 'true' or 'false'. Empty detects it from the
           repository.
         required: false
         type: string
         default: ''
       downgrade_compat:
         description: >-
-          Pass downgrade_compat = true or false to update. Empty detects it
+          Pass downgrade_compat = true or false to update, as the string 'true' or
+          'false'. Empty detects it
           from the repository.
         required: false
         type: string
         default: ''
       unregistered_sources:
         description: >-
-          Pass unregistered_sources = true or false to update. Empty detects
+          Pass unregistered_sources = true or false to update, as the string
+          'true' or 'false'. Empty detects
           it from the repository.
         required: false
         type: string
@@ -187,6 +190,7 @@ jobs:
           # The kit lives at one fixed address, never under the caller's org.
           kit_name = "EpiAwarePackageTools"
           kit_url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"
+          kit_uuid = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 
           project = TOML.parsefile("Project.toml")
           if get(project, "name", "") == kit_name
@@ -197,17 +201,21 @@ jobs:
               # the sync does not emit code its docs build cannot resolve.
               env_dir = mktempdir()
               docs_project = joinpath("docs", "Project.toml")
-              bound = isfile(docs_project) ?
+              ref = ENV["IN_KIT_REF"]
+              # A kit_ref install is deliberately unbounded.
+              bound = isfile(docs_project) && isempty(ref) ?
                   get(get(TOML.parsefile(docs_project), "compat", Dict()),
                       kit_name, nothing) : nothing
               if bound !== nothing
                   open(joinpath(env_dir, "Project.toml"), "w") do io
-                      TOML.print(io, Dict("compat" => Dict(kit_name => bound)))
+                      # Julia 1.12 rejects a compat entry with no matching dep.
+                      TOML.print(io, Dict(
+                          "deps" => Dict(kit_name => kit_uuid),
+                          "compat" => Dict(kit_name => bound)))
                   end
                   println("kit compat bound from docs/Project.toml: ", bound)
               end
               Pkg.activate(env_dir)
-              ref = ENV["IN_KIT_REF"]
               if isempty(ref)
                   Pkg.add(kit_name)
               else
@@ -287,6 +295,10 @@ jobs:
               > "$RUNNER_TEMP/blocked-diff.txt"
           fi
 
+          # Undo the intent-to-add. A new blocked file left as intent-to-add
+          # breaks create-pull-request's `git stash --include-untracked`.
+          git reset -q
+
           echo "blocked: ${#BLOCKED[@]}, pushable: ${#PUSHABLE[@]}"
 
       # One report per repo, found by a marker in the body rather than by
@@ -315,6 +327,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXISTING: ${{ steps.report.outputs.issue }}
+          IN_AD: ${{ inputs.ad }}
+          IN_FRESHEN: ${{ inputs.freshen_reusable_refs }}
         run: |
           set -euo pipefail
           MARKER='<!-- template-sync-blocked -->'
@@ -339,11 +353,16 @@ jobs:
             echo "julia -e 'using Pkg; Pkg.activate(; temp = true);"
             echo "    Pkg.add(\"EpiAwarePackageTools\");"
             echo "    using EpiAwarePackageTools;"
-            echo "    EpiAwarePackageTools.update(\".\")'"
+            echo "    EpiAwarePackageTools.update(\".\";"
+            echo "        ad = ${IN_AD}, freshen_reusable_refs = ${IN_FRESHEN}"
+            echo "        [, benchmarks = ..., downgrade_compat = ...,"
+            echo "        unregistered_sources = ..., org = \"...\"])'"
             echo '```'
             echo
-            echo "Pass the same \`ad\`, \`benchmarks\` and \`org\` options as the"
-            echo "caller of the sync. Then commit and push on a branch."
+            echo "Use the same \`ad\`, \`benchmarks\`, \`downgrade_compat\`,"
+            echo "\`unregistered_sources\`, \`freshen_reusable_refs\` and \`org\`"
+            echo "options as the caller of the sync (omitted ones are detected)."
+            echo "Then commit and push on a branch."
             echo "Reusable-workflow SHAs and action pins are preserved, so this"
             echo "will not revert a Dependabot bump."
             echo
@@ -471,7 +490,9 @@ jobs:
           1. **Fix the drift here.** Re-apply the standard locally and commit
              the result. Use the same options as the caller of the sync.
 
-                 julia -e 'using EpiAwarePackageTools;
+                 julia -e 'using Pkg; Pkg.activate(; temp = true);
+                 Pkg.add("EpiAwarePackageTools");
+                 using EpiAwarePackageTools;
                  EpiAwarePackageTools.update(".")'
 
           2. **Ask the kit for the flexibility.** If \`update\` throws, or it
