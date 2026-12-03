@@ -5,7 +5,9 @@ on:
     inputs:
       backends:
         description: >-
-          JSON array of {name, tag, flag} objects, one per AD backend
+          JSON array of {name, tag, flag} objects, one per AD backend.
+          An entry may also set `shards` (integer, default from the
+          `shards` input, else 1) to split its job into that many parts.
         required: false
         type: string
         default: >-
@@ -69,13 +71,51 @@ on:
         required: false
         type: string
         default: ''
+      shards:
+        description: >-
+          JSON object mapping a backend `tag` to a number of shards, for
+          example '{"enzyme_reverse": 2}'. A backend with n greater than
+          1 runs as n jobs named '<name> (k/n)'. Each job runs the same
+          command as an unsharded job with the env var AD_SHARD set to
+          'k/n' (k from 1 to n, for example '2/3'). The AD runner must run
+          only the kth of n parts of the tagged items, with the parts
+          disjoint and together complete, for example by sorting the items
+          and dealing them in turn. Every job sets AD_SHARD, and '1/1'
+          means the whole suite. All shards of a backend upload coverage
+          to that backend's one flag. A `shards` field on a `backends`
+          entry takes precedence. Empty means no sharding.
+        required: false
+        type: string
+        default: '{}'
     secrets:
       CODECOV_TOKEN:
         required: false
 
 jobs:
+  # Expands each backend into one matrix cell per shard.
+  plan:
+    name: Plan AD matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backends: ${{ steps.expand.outputs.backends }}
+    env:
+      BACKENDS: ${{ inputs.backends }}
+      SHARDS: ${{ inputs.shards }}
+    steps:
+      - id: expand
+        run: |
+          expanded=$(jq -c --argjson map "${SHARDS:-null}" '
+            [ .[] | (.shards // $map[.tag] // 1) as $n
+              | range(1; $n + 1) as $k
+              | del(.shards)
+              | . + {shard: $k, shards: $n,
+                     label: (if $n > 1 then "\(.name) (\($k)/\($n))"
+                             else .name end)} ]' <<< "$BACKENDS")
+          echo "backends=$expanded" >> "$GITHUB_OUTPUT"
   ad:
-    name: ${{ matrix.backend.name }}
+    name: ${{ matrix.backend.label }}
+    needs: plan
     runs-on: ubuntu-latest
     # AD backends (esp. Enzyme) are the slowest legs; cap them so a hung
     # gradient compile is killed rather than holding a runner for hours.
@@ -88,7 +128,7 @@ jobs:
     strategy:
       fail-fast: ${{ inputs.fail_fast }}
       matrix:
-        backend: ${{ fromJSON(inputs.backends) }}
+        backend: ${{ fromJSON(needs.plan.outputs.backends) }}
     env:
       TEST_PROJECT: ${{ inputs.test_project }}
     steps:
@@ -113,10 +153,25 @@ jobs:
       - name: Set JULIA_NUM_THREADS
         if: inputs.julia_threads != ''
         run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
+      # `--code-coverage=@.` tracks only files under the repository root, so
+      # Enzyme, GPUCompiler and LLVM are not instrumented. Julia before 1.11
+      # does not support it, so those versions keep `user`.
+      - name: Choose coverage mode
+        id: cov
+        run: |
+          mode=none
+          if [ "$COVERAGE" = true ]; then
+            mode=$(julia -e 'print(VERSION >= v"1.11" ? "@." : "user")')
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+        env:
+          COVERAGE: ${{ inputs.coverage }}
       - name: Run AD gradient tests
+        env:
+          AD_SHARD: ${{ matrix.backend.shard }}/${{ matrix.backend.shards }}
         run: |
           julia --project="$TEST_PROJECT" \
-            --code-coverage=${{ inputs.coverage && 'user' || 'none' }} \
+            --code-coverage="${{ steps.cov.outputs.mode }}" \
             "$TEST_PROJECT/runtests.jl" ${{ matrix.backend.tag }}
       - if: inputs.coverage
         uses: julia-actions/julia-processcoverage@v1
