@@ -1,10 +1,8 @@
 name: pre-commit
 
-# Runic formatting/lint gate, additive alongside format-check.yml
-# (JuliaFormatter). Part of the ecosystem's migration to Runic; see
-# format-check.yml for the workflow this will eventually replace once
-# every repo has migrated, and EpiAwarePackageTools.jl for the
-# consuming (kit) side of the migration.
+# Runic formatting/lint gate. Replaces the retired format-check.yml
+# (JuliaFormatter). See EpiAwarePackageTools.jl for the consuming
+# (kit) side of the migration.
 on:
   workflow_call:
     inputs:
@@ -40,7 +38,8 @@ jobs:
       # declared in the calling repo's .pre-commit-config.yaml, not
       # here. That language implementation does not consult the
       # runner's own package environment, so a `Pkg.add` step here
-      # (as used for JuliaFormatter in format-check.yml) would install
+      # (as used for JuliaFormatter in the retired format-check.yml)
+      # would install
       # Runic somewhere pre-commit never looks: it would look like a
       # pin but do nothing. Left unpinned, the hook installs whichever
       # Runic release is latest when its environment is first built,

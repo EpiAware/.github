@@ -6,7 +6,7 @@ updates:
   # Enable version updates for GitHub Actions
   # Covers the third-party actions used by `uses:` in all workflows
   # under .github/workflows/, including the reusable workflow_call
-  # workflows (tests.yml, ad.yml, coverage.yml, documentation.yml, etc.)
+  # workflows (tests.yml, ad.yml, documentation.yml, etc.)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
