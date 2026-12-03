@@ -20,9 +20,10 @@ on:
           JSON array of downstream packages. Each entry needs `repo`
           (owner/name) and may set `group` (sets the GROUP env for the
           downstream suite), `test_args` (array of strings passed to
-          `Pkg.test(test_args=...)`), `timeout_minutes` (overrides the
-          input of that name for this entry) and `allow_fail` (true keeps
-          a failure from reding the run). Example:
+          `Pkg.test(test_args=...)`), `timeout_minutes` (integer,
+          overrides the input of that name for this entry) and
+          `allow_fail` (true keeps a failure from reding the run).
+          Example:
           [{"repo":"EpiAware/EpiAwarePackageTools.jl","group":"All"}]
         required: false
         type: string
