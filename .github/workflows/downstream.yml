@@ -22,8 +22,10 @@ on:
           downstream suite), `test_args` (array of strings passed to
           `Pkg.test(test_args=...)`), `script` (Julia code run with the
           downstream project active, after the base package is developed
-          into it, in place of `Pkg.test`; it cannot be combined with
-          `test_args` and is passed through an env var, not the shell),
+          into it, in place of `Pkg.test`, with the downstream checkout as
+          the working directory; it cannot be combined with `test_args`,
+          is passed through an env var, not the shell, and collects no
+          coverage even when `coverage` is true),
           `timeout_minutes` (integer,
           overrides the input of that name for this entry) and
           `allow_fail` (true keeps a failure from reding the run).
@@ -105,7 +107,9 @@ jobs:
             if isempty(script)
               Pkg.test(coverage=${{ inputs.coverage }}, test_args=test_args)  # may fail on test deps
             else
-              include_string(Main, script, "downstream-script")
+              cd("downstream") do
+                include_string(Main, script, "downstream-script")
+              end
             end
           catch err
             err isa Pkg.Resolve.ResolverError || rethrow()
