@@ -106,7 +106,11 @@ jobs:
       - id: expand
         run: |
           expanded=$(jq -c --argjson map "${SHARDS:-null}" '
-            [ .[] | (.shards // $map[.tag] // 1) as $n
+            [ .[] | .tag as $tag
+              | (.shards // $map[$tag] // 1
+                 | if type == "number" and . >= 1 and . == floor then .
+                   else error("shards for \($tag) must be an integer >= 1, got \(tojson)")
+                   end) as $n
               | range(1; $n + 1) as $k
               | del(.shards)
               | . + {shard: $k, shards: $n,
@@ -155,8 +159,9 @@ jobs:
         shell: bash
         run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
       # `--code-coverage=@.` tracks only files under the repository root, so
-      # Enzyme, GPUCompiler and LLVM are not instrumented. Julia before 1.11
-      # does not support it, so those versions keep `user`.
+      # Enzyme, GPUCompiler and LLVM are not instrumented. Before Julia 1.11
+      # any coverage disables pkgimages for all packages, so those versions
+      # keep `user`.
       - name: Choose coverage mode
         id: cov
         run: |
