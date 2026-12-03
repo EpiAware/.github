@@ -112,6 +112,7 @@ jobs:
             Pkg.instantiate()'
       - name: Set JULIA_NUM_THREADS
         if: inputs.julia_threads != ''
+        shell: bash
         run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
       - name: Run AD gradient tests
         run: |

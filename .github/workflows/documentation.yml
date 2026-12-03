@@ -44,7 +44,7 @@ jobs:
     # "failed to push some refs" after building correctly. Serialise per
     # repository rather than per ref: the collision is between *different*
     # PRs, so a ref-scoped group would not see it. Queued rather than
-    # cancelled — each preview still has to be published.
+    # cancelled. Each preview still has to be published.
     concurrency:
       group: gh-pages-deploy-${{ github.repository }}
       cancel-in-progress: false
