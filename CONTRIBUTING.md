@@ -33,13 +33,16 @@ Packages are encouraged to display the ColPrac badge in their README:
 
 ## Use of AI tools
 
-AI tools are welcome in EpiAware contributions.
-You are responsible for everything you submit.
-Understand it, run it, and be ready to explain it in review.
-Say in the pull request description when AI tools wrote a substantial part of the change.
-Read and edit AI-generated issues, reviews and comments before you post them.
-Bot accounts say they are bots, and name the person to contact.
-A package may set its own policy in its contributing docs, and that policy then applies to it.
+We welcome contributions made with AI support.
+A person must read and understand every issue, pull request, review and comment before it is posted.
+That person is responsible for it.
+Issues written with AI support are welcome.
+Before opening a pull request, agree the change with a maintainer on an issue.
+If AI tools will write a substantial part of the change, say so on that issue.
+Wait for the maintainer to agree to that use before you open the pull request.
+Then say in the pull request description how AI tools were used.
+Bot accounts say they are bots and name the person responsible.
+A package may set its own policy in its contributing docs.
 
 ## Code of Conduct
 
