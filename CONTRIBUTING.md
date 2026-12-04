@@ -40,7 +40,7 @@ Issues written with AI support are welcome.
 Before opening a pull request, agree the change with a maintainer on an issue.
 If AI tools will write a substantial part of the change, say so on that issue.
 Wait for the maintainer to agree to that use before you open the pull request.
-Then say in the pull request description how AI tools were used.
+Then name in the pull request description the AI tools and models used, and what they did.
 Bot accounts say they are bots and name the person responsible.
 A package may set its own policy in its contributing docs.
 
