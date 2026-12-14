@@ -28,10 +28,10 @@ on:
           DOCS_SKIP_DEPLOY=true (docs/make.jl builds and skips deploydocs),
           has a per-ref concurrency group that cancels superseded pull
           request runs, and uploads docs/build as the `docs-build`
-          artifact. A second `deploy` job in the repository-wide
-          `gh-pages-deploy` group (one runs and one waits, and a third
-          cancels the waiting one) downloads it to
-          docs/build and runs deploy_built_docs() from
+          artifact. A second `deploy` job, in a per-ref group that only a
+          newer run of the same ref can replace, downloads it to
+          docs/build and runs deploy_built_docs() (retried if its push
+          loses a race with another ref's deploy) from
           EpiAwarePackageTools, which needs a version that has it (0.5.0
           or later) in docs/Project.toml. The deploy job runs in the same
           workflow run, so Documenter sees the same event, ref and pull
@@ -166,11 +166,15 @@ jobs:
       issues: write
     name: Deploy documentation
     runs-on: ubuntu-latest
-    # Every caller pushes to the same `gh-pages` branch, so deploys run one
-    # at a time per repository. GitHub keeps one pending job per group, so
-    # a third deploy cancels the one waiting. Nothing running is cancelled.
+    # Keyed per ref. A repository-wide group keeps only one pending job, so
+    # with a long runner queue a waiting deploy for one pull request was
+    # cancelled by any other pull request's deploy (#93). Per ref, only a
+    # newer run of the same ref replaces a waiting deploy. Deploys from
+    # different refs can now race on the `gh-pages` push, so the deploy
+    # step below retries: each attempt re-clones `gh-pages` and pushes on
+    # top of whatever the other deploy wrote.
     concurrency:
-      group: gh-pages-deploy-${{ github.repository }}
+      group: docs-deploy-${{ github.repository }}-${{ github.ref }}
       cancel-in-progress: false
     timeout-minutes: ${{ inputs.deploy_timeout_minutes }}
     steps:
@@ -190,9 +194,19 @@ jobs:
           path: docs/build
       - name: Deploy built docs
         working-directory: docs
-        run: >-
-          julia --project=. -e
-          'using EpiAwarePackageTools; deploy_built_docs()'
+        shell: bash
+        # Retry a push that lost the race to another ref's deploy. Each
+        # attempt is a fresh deploy, so a retry never pushes stale history.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if julia --project=. -e \
+              'using EpiAwarePackageTools; deploy_built_docs()'; then
+              exit 0
+            fi
+            echo "Deploy attempt ${attempt} failed; retrying."
+            sleep $(( attempt * 15 + RANDOM % 15 ))
+          done
+          exit 1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
