@@ -34,6 +34,7 @@ Empty scaffold repositories are listed as *planned* until they have real, docume
 | [LoweredDistributions.jl](https://github.com/EpiAware/LoweredDistributions.jl) | Lower a distribution, or a whole composed event tree, onto a backend-agnostic dynamical-systems representation (a phase-type chain or a CTMC) |
 | [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) | A PPL-neutral fit protocol and log-density engine: any object that names its own parameters becomes fittable, with Turing.jl, Bijectors, and FlexiChains readback as extensions (early development) |
 | [GenerationTime.jl](https://github.com/EpiAware/GenerationTime.jl) | Generation time and serial interval distributions for infectious disease modelling, built from Distributions.jl objects |
+| [ReproductionNumber.jl](https://github.com/EpiAware/ReproductionNumber.jl) | Reproduction numbers from growth rates, incidence and offspring data, through one function |
 | [ScoringRules.jl](https://github.com/EpiAware/ScoringRules.jl) | Proper scoring rules for probabilistic forecasts |
 | [ComposableTuringIDModels.jl](https://github.com/EpiAware/ComposableTuringIDModels.jl) | Composable probabilistic infectious disease modelling built on Turing.jl — the ecosystem prototype (early development) |
 | [EpiAwareADTools.jl](https://github.com/EpiAware/EpiAwareADTools.jl) | Automatic differentiation safety machinery for the stack, tested across ForwardDiff, ReverseDiff, Mooncake, and Enzyme |
