@@ -41,12 +41,6 @@ Empty scaffold repositories are listed as *planned* until they have real, docume
 | [EpiAwarePackageTools.jl](https://github.com/EpiAware/EpiAwarePackageTools.jl) | Shared CI, documentation, quality, and AD-benchmark tooling for the ecosystem |
 | [EpiAwareR](https://github.com/sbfnk/EpiAwareR) | R interface to EpiAware.jl (prototype) |
 
-### Planned
-
-| Package | Description |
-|---|---|
-| [DEdiseasecomponents.jl](https://github.com/EpiAware/DEdiseasecomponents.jl) | Reusable components for differential equation infectious disease models |
-
 ### Proposals
 
 New projects start as [project proposals](https://github.com/EpiAware/ProjectProposals) before they become scaffold repositories.
