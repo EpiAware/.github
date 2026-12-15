@@ -20,26 +20,41 @@ We want to create something equivalent in Julia: a domain-focused ecosystem in t
 
 The ecosystem is a set of [small, composable packages](https://epiaware.org) that combine into infectious disease models: each does one thing and combines with the others, and most extend [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) so they share a common interface and compose cleanly.
 Package documentation is collected on the [ecosystem site](https://epiaware.org), its [unified docs browser](https://epiaware.org/docs.html), and the [packages page](https://epiaware.org/packages/).
-Empty scaffold repositories are listed as *planned* until they have real, documented functionality.
+Packages are grouped by release status.
+*Stable* packages have reached 1.0.
+*Maturing* packages are registered, with the API settling on a 0.x version.
+*Experimental* packages have no release yet, so expect changes.
+The [packages page](https://epiaware.org/packages/) shows the latest release of each.
 
-### Active
+### Stable
 
-| Package | Description |
-|---|---|
-| [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl) | Primary, interval, and double interval censoring for epidemiological delay distributions |
-| [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) | A verb grammar for n-ary composition over any Distributions.jl distribution |
-| [ConvolvedDistributions.jl](https://github.com/EpiAware/ConvolvedDistributions.jl) | Distribution convolution and shared numerical quadrature for Distributions.jl |
-| [ModifiedDistributions.jl](https://github.com/EpiAware/ModifiedDistributions.jl) | Wrappers that each change one behaviour of a distribution — rescaling, likelihood weighting, hazards, or transforms |
-| [ReparameterisedDistributions.jl](https://github.com/EpiAware/ReparameterisedDistributions.jl) | Alternative parameterisations for Distributions.jl |
-| [LoweredDistributions.jl](https://github.com/EpiAware/LoweredDistributions.jl) | Lower a distribution, or a whole composed event tree, onto a backend-agnostic dynamical-systems representation (a phase-type chain or a CTMC) |
-| [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) | A PPL-neutral fit protocol and log-density engine: any object that names its own parameters becomes fittable, with Turing.jl, Bijectors, and FlexiChains readback as extensions (early development) |
-| [GenerationTime.jl](https://github.com/EpiAware/GenerationTime.jl) | Generation time and serial interval distributions for infectious disease modelling, built from Distributions.jl objects |
-| [ReproductionNumber.jl](https://github.com/EpiAware/ReproductionNumber.jl) | Reproduction numbers from growth rates, incidence and offspring data, through one function |
-| [ScoringRules.jl](https://github.com/EpiAware/ScoringRules.jl) | Proper scoring rules for probabilistic forecasts |
-| [ComposableTuringIDModels.jl](https://github.com/EpiAware/ComposableTuringIDModels.jl) | Composable probabilistic infectious disease modelling built on Turing.jl — the ecosystem prototype (early development) |
-| [EpiAwareADTools.jl](https://github.com/EpiAware/EpiAwareADTools.jl) | Automatic differentiation safety machinery for the stack, tested across ForwardDiff, ReverseDiff, Mooncake, and Enzyme |
-| [EpiAwarePackageTools.jl](https://github.com/EpiAware/EpiAwarePackageTools.jl) | Shared CI, documentation, quality, and AD-benchmark tooling for the ecosystem |
-| [EpiAwareR](https://github.com/sbfnk/EpiAwareR) | R interface to EpiAware.jl (prototype) |
+| | Package | What it does | Links |
+|---|---|---|---|
+| <img src="https://raw.githubusercontent.com/EpiAware/ScoringRules.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ScoringRules.jl](https://github.com/EpiAware/ScoringRules.jl) | Proper scoring rules for probabilistic forecasts | [Source](https://github.com/EpiAware/ScoringRules.jl) |
+
+### Maturing
+
+| | Package | What it does | Links |
+|---|---|---|---|
+| <img src="https://raw.githubusercontent.com/EpiAware/ComposableTuringIDModels.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ComposableTuringIDModels.jl](https://composableturingidmodels.epiaware.org/dev/) | Build infectious disease models in Turing.jl from interchangeable infection, latent and observation components. | [Docs](https://composableturingidmodels.epiaware.org/dev/) · [Source](https://github.com/EpiAware/ComposableTuringIDModels.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ComposableRecurrences.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ComposableRecurrences.jl](https://composablerecurrences.epiaware.org/dev/) | Write renewal, autoregressive and delay steps as composable, differentiable recurrences and convolutions. | [Docs](https://composablerecurrences.epiaware.org/dev/) · [Source](https://github.com/EpiAware/ComposableRecurrences.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/CensoredDistributions.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/dev/) | Account for primary event censoring, interval censoring and truncation when fitting epidemiological delay distributions. | [Docs](https://censoreddistributions.epiaware.org/dev/) · [Source](https://github.com/EpiAware/CensoredDistributions.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ComposedDistributions.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) | Compose distributions in sequence, in parallel or as competing risks into one distribution of a case's history. | [Docs](https://composeddistributions.epiaware.org/dev/) · [Source](https://github.com/EpiAware/ComposedDistributions.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ConvolvedDistributions.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/dev/) | Get the distribution of a sum of independent delays from any Distributions.jl distributions. | [Docs](https://convolveddistributions.epiaware.org/dev/) · [Source](https://github.com/EpiAware/ConvolvedDistributions.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ModifiedDistributions.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ModifiedDistributions.jl](https://modifieddistributions.epiaware.org/dev/) | Rescale, weight, thin or transform a distribution while it keeps the full Distributions.jl interface. | [Docs](https://modifieddistributions.epiaware.org/dev/) · [Source](https://github.com/EpiAware/ModifiedDistributions.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ReparameterisedDistributions.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ReparameterisedDistributions.jl](https://reparameteriseddistributions.epiaware.org/dev/) | Specify a distribution by the parameters you know, such as a mean and standard deviation. | [Docs](https://reparameteriseddistributions.epiaware.org/dev/) · [Source](https://github.com/EpiAware/ReparameterisedDistributions.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/LoweredDistributions.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) | Turn a distribution or event tree into a phase-type chain or Markov chain for dynamical models. | [Docs](https://lowereddistributions.epiaware.org/dev/) · [Source](https://github.com/EpiAware/LoweredDistributions.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/DistributionsInference.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [DistributionsInference.jl](https://distributionsinference.epiaware.org/dev/) | Fit any distribution or event tree with Turing, Wren or Optim from the same code. | [Docs](https://distributionsinference.epiaware.org/dev/) · [Source](https://github.com/EpiAware/DistributionsInference.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/EpiAwareADTools.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [EpiAwareADTools.jl](https://epiawareadtools.epiaware.org/dev/) | Make densities, CDFs and quantiles differentiable under ForwardDiff, ReverseDiff, Mooncake and Enzyme. | [Docs](https://epiawareadtools.epiaware.org/dev/) · [Source](https://github.com/EpiAware/EpiAwareADTools.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/EpiAwarePackageTools.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [EpiAwarePackageTools.jl](https://epiawarepackagetools.epiaware.org/dev/) | Adopt and keep in step the shared CI, documentation, quality and AD checks across packages. | [Docs](https://epiawarepackagetools.epiaware.org/dev/) · [Source](https://github.com/EpiAware/EpiAwarePackageTools.jl) |
+
+### Experimental
+
+| | Package | What it does | Links |
+|---|---|---|---|
+| <img src="https://raw.githubusercontent.com/EpiAware/GenerationTime.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [GenerationTime.jl](https://github.com/EpiAware/GenerationTime.jl) | Build generation time and serial interval distributions for infectious disease models from Distributions.jl objects. | [Source](https://github.com/EpiAware/GenerationTime.jl) |
+| | [ReproductionNumber.jl](https://github.com/EpiAware/ReproductionNumber.jl) | Get reproduction numbers from growth rates, incidence and offspring data through one function. | [Source](https://github.com/EpiAware/ReproductionNumber.jl) |
+| | [EpiAwareR](https://github.com/sbfnk/EpiAwareR) | Call EpiAware.jl models from R. | [Source](https://github.com/sbfnk/EpiAwareR) |
 
 ### Proposals
 
