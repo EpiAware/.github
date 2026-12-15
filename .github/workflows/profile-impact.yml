@@ -1,0 +1,49 @@
+name: Profile impact
+
+# Refreshes the impact figures in profile/README.md each week from the totals
+# the epiaware.org build publishes at packages/stats.yml. It commits only when
+# a figure changed.
+
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-impact
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test the script
+        run: deno test .github/scripts/
+
+      - name: Refresh the impact figures
+        run: >
+          deno run --allow-net=epiaware.org --allow-env=STATS_URL
+          --allow-read=profile --allow-write=profile
+          .github/scripts/profile-impact.ts
+
+      - name: Commit changes
+        run: |
+          if git diff --quiet -- profile/README.md; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add profile/README.md
+          git commit -m "docs: refresh profile impact figures"
+          git push
