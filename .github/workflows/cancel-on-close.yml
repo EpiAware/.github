@@ -9,9 +9,10 @@ name: Cancel on Close
 # This reusable closes that gap.
 #
 # The caller triggers it on `pull_request: types: [closed]` so it fires for
-# both merges and plain closes. It cancels by head branch, so its own run
-# (which executes in the base/default-branch context, not on the head ref)
-# is never in the list it cancels.
+# both merges and plain closes. It cancels by head branch, but only runs
+# created before the PR closed: runs that the close event itself starts
+# (this one, the docs preview cleanup) carry the same head branch and must
+# be left to finish.
 
 on:
   workflow_call:
@@ -24,6 +25,14 @@ on:
         required: false
         type: string
         default: ${{ github.event.pull_request.head.ref }}
+      closed_at:
+        description: >-
+          When the PR closed. Runs created at or after this time were started
+          by the close event and are not cancelled. Defaults to the caller
+          event's pull_request closed_at.
+        required: false
+        type: string
+        default: ${{ github.event.pull_request.closed_at }}
 
 jobs:
   cancel:
@@ -40,9 +49,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           HEAD_REF: ${{ inputs.head_ref }}
+          CLOSED_AT: ${{ inputs.closed_at }}
         run: |
-          if [ -z "$HEAD_REF" ]; then
-            echo "No head ref resolved; nothing to cancel."
+          if [ -z "$HEAD_REF" ] || [ -z "$CLOSED_AT" ]; then
+            echo "No head ref or close time resolved; nothing to cancel."
             exit 0
           fi
           echo "Cancelling active runs on branch: $HEAD_REF"
@@ -53,8 +63,8 @@ jobs:
               --branch "$HEAD_REF" \
               --status "$status" \
               --limit 100 \
-              --json databaseId \
-              --jq '.[].databaseId')
+              --json databaseId,createdAt \
+              --jq ".[] | select(.createdAt < \"$CLOSED_AT\") | .databaseId")
             for id in $ids; do
               echo "Cancelling run $id ($status)"
               gh run cancel "$id" || \
