@@ -32,6 +32,9 @@ on:
 
 jobs:
   benchmark:
+    # Draft pull requests skip this run; marking the PR ready for review
+    # (the caller's `ready_for_review` type) starts it.
+    if: github.event.pull_request.draft != true
     name: Benchmark (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
