@@ -107,6 +107,9 @@ jobs:
   # Expands each backend into one matrix cell per shard, and resolves the
   # Julia versions to run on.
   plan:
+    # Draft pull requests skip this run; marking the PR ready for review
+    # (the caller's `ready_for_review` type) starts it.
+    if: github.event.pull_request.draft != true
     name: Plan AD matrix
     runs-on: ubuntu-latest
     timeout-minutes: 5

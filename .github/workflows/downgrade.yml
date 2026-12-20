@@ -35,6 +35,9 @@ on:
 
 jobs:
   downgrade-compat:
+    # Draft pull requests skip this run; marking the PR ready for review
+    # (the caller's `ready_for_review` type) starts it.
+    if: github.event.pull_request.draft != true
     name: Downgrade Compat
     runs-on: ubuntu-latest
     # Single suite against oldest deps; cap to free a hung runner.

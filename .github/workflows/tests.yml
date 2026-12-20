@@ -99,6 +99,9 @@ on:
 
 jobs:
   test:
+    # Draft pull requests skip this run; marking the PR ready for review
+    # (the caller's `ready_for_review` type) starts it.
+    if: github.event.pull_request.draft != true
     runs-on: ${{ matrix.os }}
     # Kill a hung leg fast so it frees the runner instead of sitting in
     # "lost communication" until the 6h ceiling.

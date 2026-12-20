@@ -50,6 +50,9 @@ on:
 
 jobs:
   Documenter:
+    # Draft pull requests skip this run; marking the PR ready for review
+    # (the caller's `ready_for_review` type) starts it.
+    if: github.event.pull_request.draft != true
     permissions:
       contents: write
       statuses: write
