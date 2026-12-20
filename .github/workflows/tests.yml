@@ -3,6 +3,14 @@ name: Tests
 on:
   workflow_call:
     inputs:
+      docs_only_pattern:
+        description: >-
+          Extended regex for files that cannot change test results. A pull
+          request whose changed files all match it skips the suite; every
+          matrix check still reports. Empty runs the suite on every PR.
+        required: false
+        type: string
+        default: '^docs/|\.md$|^LICENSE$'
       julia_versions:
         description: 'JSON array of Julia versions, e.g. ["1","lts","pre"]'
         required: false
@@ -126,17 +134,45 @@ jobs:
             && matrix.os == 'ubuntu-latest'
             && matrix.julia-version == inputs.quality_version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
+      # Docs-only pull requests skip the suite but still report every
+      # matrix check, so required checks pass. The filter is in the job, not
+      # in the caller's `paths-ignore`, because a workflow that never starts
+      # leaves required checks pending.
+      - name: Check for code changes
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          DOCS_ONLY: ${{ inputs.docs_only_pattern }}
+        run: |
+          run=true
+          if [ -n "$PR" ] && [ -n "$DOCS_ONLY" ]; then
+            files=$(gh api "repos/$REPO/pulls/$PR/files" \
+              --paginate --jq '.[].filename')
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$DOCS_ONLY"; then
+              run=false
+              echo "Only docs changed; skipping the suite."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/checkout@v7
+      - if: steps.scope.outputs.run == 'true'
+        uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
-      - uses: julia-actions/cache@v3
-      - uses: julia-actions/julia-buildpkg@v1
+      - if: steps.scope.outputs.run == 'true'
+        uses: julia-actions/cache@v3
+      - if: steps.scope.outputs.run == 'true'
+        uses: julia-actions/julia-buildpkg@v1
       - name: Set JULIA_NUM_THREADS
-        if: inputs.julia_threads != ''
+        if: steps.scope.outputs.run == 'true' && (inputs.julia_threads != '')
         shell: bash
         run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
-      - uses: julia-actions/julia-runtest@v1
+      - if: steps.scope.outputs.run == 'true'
+        uses: julia-actions/julia-runtest@v1
         with:
           coverage: ${{ env.IS_COVERAGE_CELL }}
           test_args: >-
@@ -144,11 +180,11 @@ jobs:
                  (matrix.julia-version != inputs.quality_version ||
                   matrix.os == 'windows-latest'))
                 && 'skip_quality' || '' }}
-      - if: env.IS_COVERAGE_CELL == 'true'
+      - if: steps.scope.outputs.run == 'true' && (env.IS_COVERAGE_CELL == 'true')
         uses: julia-actions/julia-processcoverage@v1
         with:
           directories: ${{ inputs.coverage_directories }}
-      - if: env.IS_COVERAGE_CELL == 'true'
+      - if: steps.scope.outputs.run == 'true' && (env.IS_COVERAGE_CELL == 'true')
         uses: codecov/codecov-action@v7
         with:
           files: lcov.info
