@@ -23,8 +23,8 @@ Packages are encouraged to display the ColPrac badge in their README:
 
 ## How to contribute
 
-- Open an issue before starting non-trivial work so we can agree the
-  approach.
+- Agree every change with a maintainer on an issue before you open a pull request.
+  If AI tools will write a substantial part of it, say so there (see [Use of AI tools](#use-of-ai-tools)).
 - Fork the repository and work on a branch.
 - Keep pull requests focused; one logical change per pull request.
 - Add or update tests for any behaviour you change.
