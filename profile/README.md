@@ -77,4 +77,4 @@ If you have an idea for a composable modelling component that does not exist yet
 
 We are at an early stage and actively looking for collaborators.
 If you are interested in composable modelling, infectious disease epidemiology, or Julia ecosystem development, please open an issue or get in touch.
-See the [contributing guide](https://github.com/EpiAware/.github/blob/main/CONTRIBUTING.md), including its [use of AI tools](https://github.com/EpiAware/.github/blob/main/CONTRIBUTING.md#use-of-ai-tools) section, before opening a pull request.
+How we work: our [governance](https://github.com/EpiAware/.github/blob/main/GOVERNANCE.md), [contributing guide](https://github.com/EpiAware/.github/blob/main/CONTRIBUTING.md) and [use of AI tools](https://github.com/EpiAware/.github/blob/main/CONTRIBUTING.md#use-of-ai-tools) policy.
