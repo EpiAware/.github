@@ -3,8 +3,9 @@
 // topics, so a new repository shows up once it is tagged:
 //
 //   epiaware-stable        Stable
-//   epiaware-tooling       Tooling
+//   epiaware-maturing      Maturing
 //   epiaware-experimental  Experimental
+//   epiaware-tooling       Tooling
 //
 // For each package it fills in the logo (with its dark version where the
 // repository has one), the name and link, the repository description, the
@@ -26,8 +27,9 @@ const TIMEOUT_MS = 15000;
 
 export const SECTIONS = [
   { topic: "epiaware-stable", title: "Stable" },
-  { topic: "epiaware-tooling", title: "Tooling" },
+  { topic: "epiaware-maturing", title: "Maturing" },
   { topic: "epiaware-experimental", title: "Experimental" },
+  { topic: "epiaware-tooling", title: "Tooling" },
 ];
 
 // The fields used from the GitHub repositories API.

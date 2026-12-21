@@ -1,8 +1,8 @@
 name: Profile packages
 
 # Rebuilds the package tables in profile/README.md each week from the
-# EpiAware repositories' topics (epiaware-stable, epiaware-tooling,
-# epiaware-experimental), and opens or updates a pull request when they
+# EpiAware repositories' topics (epiaware-stable, epiaware-maturing,
+# epiaware-experimental, epiaware-tooling), and opens or updates a pull request when they
 # change. See .github/scripts/profile-packages.ts.
 
 on:

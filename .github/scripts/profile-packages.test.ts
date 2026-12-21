@@ -28,6 +28,7 @@ const repo = (name: string, topics: string[], extra: Partial<Repo> = {}) => ({
 Deno.test("sectionOf reads the topics and skips archived repos", () => {
   assert.equal(sectionOf(repo("A.jl", ["epiaware-stable"])), "Stable");
   assert.equal(sectionOf(repo("B.jl", ["epiaware-tooling"])), "Tooling");
+  assert.equal(sectionOf(repo("M.jl", ["epiaware-maturing"])), "Maturing");
   assert.equal(
     sectionOf(repo("C.jl", ["julia", "epiaware-experimental"])),
     "Experimental",
