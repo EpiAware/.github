@@ -56,7 +56,11 @@ Substantial AI-written changes are opt-in: a maintainer agrees to them on the is
 Maintainers may close issues and pull requests that do not follow this policy.
 Maintainers may block accounts, including bots, that repeatedly ignore this policy or hide that they are automated.
 Pull requests from outside the maintainer team are checked automatically, and closed with an explanation if they do not link an agreed issue or leave the AI use section blank.
-Owners, members, collaborators, Dependabot and the template-sync bot are not checked.
+Only the package's CODEOWNERS and the named service bots (Dependabot and the template-sync bot) are exempt from the automatic check.
+Being an org member or owner does not make you a maintainer of every package.
+Maintainers are per package, named in its CODEOWNERS.
+In a package you do not maintain you are a contributor, and this policy applies in full: agree the change with that package's maintainers on an issue and disclose AI use.
+Bots and agents follow the policy of the package they touch.
 
 ## Code of Conduct
 
