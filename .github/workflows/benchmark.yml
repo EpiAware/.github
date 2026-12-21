@@ -8,6 +8,10 @@
 #
 # The caller must use `pull_request`, not `pull_request_target`: the
 # comparison runs the PR's own code.
+#
+# A PR opts in with the `run-benchmarks` label (the `label` input); other PRs
+# skip the comparison. Benchmark history on the default branch is a separate
+# workflow and still runs.
 
 name: Benchmark
 
@@ -29,9 +33,27 @@ on:
         required: false
         type: number
         default: 90
+      label:
+        description: >-
+          Pull request label that opts a PR in to benchmarks. A PR without
+          it skips the comparison. The caller adds `labeled` to its
+          `pull_request` types so adding the label starts a run.
+        required: false
+        type: string
+        default: run-benchmarks
 
 jobs:
   benchmark:
+    # Benchmarks are opt-in on pull requests: the PR needs the `label`
+    # input's label, and an event that adds some other label does not
+    # start a run. Draft PRs skip; marking one ready for review (the
+    # caller's `ready_for_review` type) starts it.
+    if: >-
+      github.event.pull_request.draft != true &&
+      (github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, inputs.label) &&
+      (github.event.action != 'labeled' ||
+      github.event.label.name == inputs.label)))
     name: Benchmark (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
