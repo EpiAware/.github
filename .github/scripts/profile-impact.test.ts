@@ -3,7 +3,6 @@ import {
   impactBlock,
   replaceBlock,
   type Summary,
-  updateTables,
 } from "./profile-impact.ts";
 
 const summary: Summary = {
@@ -34,21 +33,4 @@ Deno.test("replaceBlock only rewrites between the markers", () => {
     "before\n<!-- impact:start (note) -->\nnew\n<!-- impact:end -->\nafter",
   );
   assert.throws(() => replaceBlock("no markers", "x"));
-});
-
-Deno.test("updateTables fills the star and install cells by package", () => {
-  const text = [
-    "| | Package | What it does | ★ | Installs | Links |",
-    "|---|---|---|--:|--:|---|",
-    "| | [A.jl](https://a) | Does a. | – | – | [Docs](https://a) |",
-    "| | [B.jl](https://b) | Does b. | 9 | 9 | [Docs](https://b) |",
-    "",
-    "| Repo | Description |",
-    "|---|---|",
-    "| [A.jl](https://a) | untouched |",
-  ].join("\n");
-  const out = updateTables(text, summary.package_stats).split("\n");
-  assert.equal(out[2], "| | [A.jl](https://a) | Does a. | 15 | 204 | [Docs](https://a) |");
-  assert.equal(out[3], "| | [B.jl](https://b) | Does b. | – | – | [Docs](https://b) |");
-  assert.equal(out[7], "| [A.jl](https://a) | untouched |");
 });

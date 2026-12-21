@@ -1,8 +1,8 @@
 // Refreshes the impact figures in profile/README.md from the totals the
 // epiaware.org build publishes at packages/stats.yml (written there by
-// packages/fetch-releases.ts). Only the block between the impact markers and
-// the star and install cells of the package tables change. If the stats
-// cannot be read the README is left as it is.
+// packages/fetch-releases.ts). Only the block between the impact markers
+// changes; the package tables are rebuilt by profile-packages.ts. If the
+// stats cannot be read the README is left as it is.
 //
 //   deno run --allow-net --allow-read --allow-write .github/scripts/profile-impact.ts
 
@@ -57,35 +57,6 @@ export function replaceBlock(text: string, block: string): string {
   return text.slice(0, open) + block + "\n" + text.slice(to);
 }
 
-// Fill the star and install cells of every package table whose header has
-// them, matching rows by the package name in their Package column.
-export function updateTables(text: string, stats: PackageStats[]): string {
-  const byName = new Map(stats.map((p) => [p.name, p]));
-  const cell = (n: number | null | undefined) => (n ? fmt(n) : "–");
-  let stars = -1;
-  let installs = -1;
-  return text.split("\n").map((line) => {
-    if (!line.startsWith("|")) {
-      stars = installs = -1;
-      return line;
-    }
-    const cells = line.split("|");
-    const header = cells.map((c) => c.trim());
-    if (header.includes("★") && header.includes("Installs")) {
-      stars = header.indexOf("★");
-      installs = header.indexOf("Installs");
-      return line;
-    }
-    if (stars < 0) return line;
-    const name = line.match(/\[([^\]]+)\]\(/)?.[1];
-    if (!name || cells.length <= Math.max(stars, installs)) return line;
-    const p = byName.get(name);
-    cells[stars] = ` ${cell(p?.stars)} `;
-    cells[installs] = ` ${cell(p?.installs)} `;
-    return cells.join("|");
-  }).join("\n");
-}
-
 async function main() {
   const url = Deno.env.get("STATS_URL") ??
     "https://epiaware.org/packages/stats.yml";
@@ -100,10 +71,7 @@ async function main() {
     return;
   }
   const old = await Deno.readTextFile(path);
-  const text = updateTables(
-    replaceBlock(old, impactBlock(summary)),
-    summary.package_stats,
-  );
+  const text = replaceBlock(old, impactBlock(summary));
   if (text !== old) {
     await Deno.writeTextFile(path, text);
     console.log("Impact stats refreshed.");
