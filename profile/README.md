@@ -60,7 +60,6 @@ Figures appear here after the next weekly refresh.
 |---|---|---|--:|--:|---|
 | <img src="https://raw.githubusercontent.com/EpiAware/GenerationTime.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [GenerationTime.jl](https://github.com/EpiAware/GenerationTime.jl) | Build generation time and serial interval distributions for infectious disease models from Distributions.jl objects. | – | – | [Source](https://github.com/EpiAware/GenerationTime.jl) |
 | | [ReproductionNumber.jl](https://github.com/EpiAware/ReproductionNumber.jl) | Get reproduction numbers from growth rates, incidence and offspring data through one function. | – | – | [Source](https://github.com/EpiAware/ReproductionNumber.jl) |
-| | [EpiAwareR](https://github.com/sbfnk/EpiAwareR) | Call EpiAware.jl models from R. | – | – | [Source](https://github.com/sbfnk/EpiAwareR) |
 
 ### Proposals
 
