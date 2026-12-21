@@ -32,6 +32,7 @@ Membership is proposed on an issue and agreed by the existing owners.
 Members are people with a track record on issues and reviews here, not accounts we only know from code.
 Owners stay few.
 Members get write access per repository, not across the org.
+Membership gives no rights over packages you do not maintain; there you are a contributor (see [Trust and enforcement](CONTRIBUTING.md#trust-and-enforcement)).
 Two-factor authentication is required.
 Bot and agent accounts are never members.
 They act through GitHub Apps or tokens scoped to named repositories, and each names the person responsible.
