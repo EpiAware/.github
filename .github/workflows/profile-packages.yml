@@ -1,0 +1,65 @@
+name: Profile packages
+
+# Rebuilds the package tables in profile/README.md each week from the
+# EpiAware repositories' topics (epiaware-stable, epiaware-tooling,
+# epiaware-experimental), and opens or updates a pull request when they
+# change. See .github/scripts/profile-packages.ts.
+
+on:
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: profile-packages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BRANCH: profile-packages-refresh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test the scripts
+        run: deno test .github/scripts/
+
+      - name: Rebuild the package tables
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          deno run
+          --allow-net=api.github.com,raw.githubusercontent.com,juliapkgstats.com
+          --allow-env=GITHUB_TOKEN --allow-read=profile --allow-write=profile
+          .github/scripts/profile-packages.ts
+
+      - name: Open or update a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- profile/README.md; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add profile/README.md
+          git commit -m "docs: refresh profile package tables"
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main \
+              --head "$BRANCH" \
+              --title "docs: refresh profile package tables" \
+              --body "Weekly rebuild of the package tables in profile/README.md from repository topics, stars and installs."
+          fi
