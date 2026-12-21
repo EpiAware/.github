@@ -46,6 +46,18 @@ Then name in the pull request description the AI tools and models used, and what
 Bot accounts say they are bots and name the person responsible.
 A package may set its own policy in its contributing docs.
 
+### Trust and enforcement
+
+AI tools can write text that reads as if a person wrote it, and agents can open issues and pull requests without a person reading them.
+We build trust by agreeing changes on issues before any code is written.
+A maintainer marks an issue as agreed by adding the `agreed` label.
+Make clear which text you wrote and which text an AI tool wrote, in issues as well as pull requests.
+Substantial AI-written changes are opt-in: a maintainer agrees to them on the issue first.
+Maintainers may close issues and pull requests that do not follow this policy.
+Maintainers may block accounts, including bots, that repeatedly ignore this policy or hide that they are automated.
+Pull requests from outside the maintainer team are checked automatically, and closed with an explanation if they do not link an agreed issue or leave the AI use section blank.
+Owners, members, collaborators, Dependabot and the template-sync bot are not checked.
+
 ## Code of Conduct
 
 By participating you agree to abide by our
