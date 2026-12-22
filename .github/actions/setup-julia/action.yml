@@ -28,6 +28,10 @@ runs:
     - if: runner.arch == 'X64' && env.JULIA_CPU_TARGET == ''
       shell: bash
       run: echo "JULIA_CPU_TARGET=haswell,-rdrnd" >> "$GITHUB_ENV"
+    # Old caches are left for GitHub to evict, least recently used first.
+    # Deleting them needs `actions: write`, which test jobs should not have,
+    # and the action cannot find its cleanup script from a composite action.
+    #
     # A cache saved by a pull request can only be read by that pull request,
     # and a full set takes a third or more of the 10 GB a repository gets.
     # Pull requests therefore read the base branch's cache and do not save.
@@ -38,6 +42,7 @@ runs:
       with:
         cache-name: ${{ inputs.cache-name }}
         include-matrix: 'false'
+        delete-old-caches: 'false'
         save-always: 'false'
         _job-status: failure
     # The action does not report a restore from an older run, so look for the
@@ -55,3 +60,4 @@ runs:
       with:
         cache-name: ${{ inputs.cache-name }}
         include-matrix: 'false'
+        delete-old-caches: 'false'
