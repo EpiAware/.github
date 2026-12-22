@@ -1,4 +1,7 @@
-<img src="assets/logo.svg" width="200" alt="EpiAware ecosystem logo">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo.svg" width="200" alt="EpiAware ecosystem logo">
+</picture>
 
 # EpiAware
 
@@ -61,7 +64,8 @@ The [packages page](https://epiaware.org/packages/) shows the latest release of 
 | | Package | What it does | ★ | Installs | Links |
 |---|---|---|--:|--:|---|
 | <img src="https://raw.githubusercontent.com/EpiAware/GenerationTime.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [GenerationTime.jl](https://github.com/EpiAware/GenerationTime.jl) | Build generation time and serial interval distributions for infectious disease models from Distributions.jl objects. | – | – | [Source](https://github.com/EpiAware/GenerationTime.jl) |
-| | [ReproductionNumber.jl](https://github.com/EpiAware/ReproductionNumber.jl) | Get reproduction numbers from growth rates, incidence and offspring data through one function. | – | – | [Source](https://github.com/EpiAware/ReproductionNumber.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ReproductionNumber.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ReproductionNumber.jl](https://github.com/EpiAware/ReproductionNumber.jl) | Get reproduction numbers from growth rates, incidence and offspring data through one function. | – | – | [Source](https://github.com/EpiAware/ReproductionNumber.jl) |
+| <img src="https://raw.githubusercontent.com/EpiAware/ComposableTimeSeries.jl/main/docs/src/assets/logo.svg" width="28" alt=""> | [ComposableTimeSeries.jl](https://github.com/EpiAware/ComposableTimeSeries.jl) | Combine autoregressive, moving average, trend and seasonal blocks into time series models such as ARIMA. | – | – | [Source](https://github.com/EpiAware/ComposableTimeSeries.jl) |
 
 ### Proposals
 
