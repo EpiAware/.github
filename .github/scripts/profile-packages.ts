@@ -2,10 +2,10 @@
 // markers. Which section a repository appears in comes from its GitHub
 // topics, so a new repository shows up once it is tagged:
 //
-//   epiaware-stable        Stable
-//   epiaware-maturing      Maturing
+//   epiaware-stable        Supported, Stable
+//   epiaware-maturing      Supported, Maturing
+//   epiaware-tooling       Supported, Tooling
 //   epiaware-experimental  Experimental
-//   epiaware-tooling       Tooling
 //
 // For each package it fills in the logo (with its dark version where the
 // repository has one), the name and link, the repository description, the
@@ -26,11 +26,13 @@ const START = "<!-- packages:start";
 const END = "<!-- packages:end -->";
 const TIMEOUT_MS = 15000;
 
+// `tier` is the GOVERNANCE.md tier a section is part of, when it has its own
+// heading. Experimental is a tier in itself.
 export const SECTIONS = [
-  { topic: "epiaware-stable", title: "Stable" },
-  { topic: "epiaware-maturing", title: "Maturing" },
-  { topic: "epiaware-experimental", title: "Experimental" },
-  { topic: "epiaware-tooling", title: "Tooling" },
+  { topic: "epiaware-stable", title: "Stable", tier: "Supported" },
+  { topic: "epiaware-maturing", title: "Maturing", tier: "Supported" },
+  { topic: "epiaware-tooling", title: "Tooling", tier: "Supported" },
+  { topic: "epiaware-experimental", title: "Experimental", tier: null },
 ];
 
 // The fields used from the GitHub repositories API.
@@ -102,13 +104,16 @@ export function tableRow(row: Row): string {
 // has packages, each sorted by name so the order does not churn.
 export function packagesBlock(rows: Row[]): string {
   const parts: string[] = [];
-  for (const { title } of SECTIONS) {
+  let open: string | null = null;
+  for (const { title, tier } of SECTIONS) {
     const inSection = rows
       .filter((r) => sectionOf(r.repo) === title)
       .sort((a, b) => a.repo.name.localeCompare(b.repo.name));
     if (!inSection.length) continue;
+    if (tier && tier !== open) parts.push(`### ${tier}`, "");
+    open = tier;
     parts.push(
-      `### ${title}`,
+      `${tier ? "####" : "###"} ${title}`,
       "",
       "| | Package | What it does | ★ | Installs | Links |",
       "|---|---|---|--:|--:|---|",

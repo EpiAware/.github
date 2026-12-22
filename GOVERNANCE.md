@@ -15,6 +15,7 @@ New packages and skills join through [project proposals](https://github.com/EpiA
 
 There are three tiers: supported, experimental and one-off (see [ProjectProposals#10](https://github.com/EpiAware/ProjectProposals/issues/10)).
 One-offs live with their authors.
+On the [organisation profile](https://github.com/EpiAware), supported packages are split into stable, maturing and tooling.
 A package moves up a tier by sign-off on an issue against this checklist:
 
 - the kit template is up to date;

@@ -86,13 +86,17 @@ Deno.test("packagesBlock groups by section, sorted by name", () => {
     row(repo("Z.jl", ["epiaware-stable"])),
     row(repo("E.jl", ["epiaware-experimental"])),
     row(repo("A.jl", ["epiaware-stable"])),
+    row(repo("T.jl", ["epiaware-tooling"])),
   ]);
   const lines = block.split("\n");
-  assert.equal(lines[0], "### Stable");
-  assert.match(lines[4], /\[A\.jl\]/);
-  assert.match(lines[5], /\[Z\.jl\]/);
-  assert.ok(!block.includes("### Tooling"));
-  assert.equal(lines[7], "### Experimental");
+  assert.deepEqual(lines.filter((l) => l.startsWith("#")), [
+    "### Supported",
+    "#### Stable",
+    "#### Tooling",
+    "### Experimental",
+  ]);
+  assert.match(lines[6], /\[A\.jl\]/);
+  assert.match(lines[7], /\[Z\.jl\]/);
 });
 
 Deno.test("replaceBlock only rewrites between the markers", () => {
