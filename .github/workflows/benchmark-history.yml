@@ -29,10 +29,16 @@ on:
         required: false
         type: number
         default: 5
+      timeout_minutes:
+        description: 'Job timeout in minutes'
+        required: false
+        type: number
+        default: 180
 
 jobs:
   history:
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     # contents: write lets the deploy action push to the benchmarks branch.
     permissions:
       contents: write

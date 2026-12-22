@@ -1,0 +1,42 @@
+name: Check for code changes
+description: >-
+  Report whether a pull request changes anything beyond documentation. The
+  answer is `true` for every other event, and when the file list cannot be
+  read.
+
+inputs:
+  docs_only_pattern:
+    description: >-
+      Extended regex for files that cannot change test results. Empty always
+      answers `true`.
+    required: true
+
+outputs:
+  run:
+    description: '`true` when the suite should run, else `false`'
+    value: ${{ steps.scope.outputs.run }}
+
+runs:
+  using: composite
+  steps:
+    - id: scope
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        DOCS_ONLY: ${{ inputs.docs_only_pattern }}
+      run: |
+        run=true
+        if [ -n "$PR" ] && [ -n "$DOCS_ONLY" ]; then
+          if ! files=$(gh api "repos/$REPO/pulls/$PR/files" \
+              --paginate --jq '.[].filename'); then
+            echo "::warning::could not list the changed files; running the suite"
+            files=''
+          fi
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$DOCS_ONLY"; then
+            run=false
+            echo "Only docs changed; skipping the suite."
+          fi
+        fi
+        echo "run=$run" >> "$GITHUB_OUTPUT"
