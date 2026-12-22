@@ -111,6 +111,8 @@ jobs:
     # (the caller's `ready_for_review` type) starts it.
     if: github.event.pull_request.draft != true
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     # Kill a hung leg fast so it frees the runner instead of sitting in
     # "lost communication" until the 6h ceiling.
     timeout-minutes: ${{ inputs.timeout_minutes }}
@@ -143,37 +145,24 @@ jobs:
       # leaves required checks pending.
       - name: Check for code changes
         id: scope
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          DOCS_ONLY: ${{ inputs.docs_only_pattern }}
-        run: |
-          run=true
-          if [ -n "$PR" ] && [ -n "$DOCS_ONLY" ]; then
-            files=$(gh api "repos/$REPO/pulls/$PR/files" \
-              --paginate --jq '.[].filename')
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$DOCS_ONLY"; then
-              run=false
-              echo "Only docs changed; skipping the suite."
-            fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+        uses: $/.github/actions/changed-scope
+        with:
+          docs_only_pattern: ${{ inputs.docs_only_pattern }}
       - if: steps.scope.outputs.run == 'true'
         uses: actions/checkout@v7
       - if: steps.scope.outputs.run == 'true'
-        uses: julia-actions/setup-julia@v3
+        uses: $/.github/actions/setup-julia
         with:
           version: ${{ matrix.julia-version }}
-      - if: steps.scope.outputs.run == 'true'
-        uses: julia-actions/cache@v3
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=test;julia=${{ matrix.julia-version }};runner=${{ matrix.os }}
       - if: steps.scope.outputs.run == 'true'
         uses: julia-actions/julia-buildpkg@v1
       - name: Set JULIA_NUM_THREADS
         if: steps.scope.outputs.run == 'true' && (inputs.julia_threads != '')
         shell: bash
-        run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
+        env:
+          THREADS: ${{ inputs.julia_threads }}
+        run: echo "JULIA_NUM_THREADS=$THREADS" >> "$GITHUB_ENV"
       - if: steps.scope.outputs.run == 'true'
         uses: julia-actions/julia-runtest@v1
         with:

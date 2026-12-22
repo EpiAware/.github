@@ -104,43 +104,25 @@ on:
         required: false
 
 jobs:
-  # Expands each backend into one matrix cell per shard, and resolves the
-  # Julia versions to run on.
+  # Expands each sharded backend into one matrix cell per shard. Without
+  # shards there is nothing to expand, so the job is skipped: it takes
+  # seconds, but the backends cannot queue for a runner until it has had one.
   plan:
     # Draft pull requests skip this run; marking the PR ready for review
     # (the caller's `ready_for_review` type) starts it.
-    if: github.event.pull_request.draft != true
+    if: >-
+      github.event.pull_request.draft != true
+      && (inputs.shards != '{}' || contains(inputs.backends, '"shards"'))
     name: Plan AD matrix
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions: {}
     outputs:
       backends: ${{ steps.expand.outputs.backends }}
-      julia_versions: ${{ steps.versions.outputs.julia_versions }}
-      coverage_version: ${{ steps.versions.outputs.coverage_version }}
-      multi_version: ${{ steps.versions.outputs.multi_version }}
     env:
       BACKENDS: ${{ inputs.backends }}
       SHARDS: ${{ inputs.shards }}
-      JULIA_VERSIONS: ${{ inputs.julia_versions }}
-      JULIA_VERSION: ${{ inputs.julia-version }}
     steps:
-      - id: versions
-        run: |
-          if [ -z "${JULIA_VERSIONS//[[:space:]]/}" ]; then
-            versions=$(jq -cn --arg v "$JULIA_VERSION" '[$v]')
-          else
-            versions=$(jq -c '
-              if type == "array" and length > 0
-                 and all(.[]; type == "string" and length > 0)
-                 and length == (unique | length) then .
-              else error("julia_versions must be a non-empty JSON array of distinct version strings, got \(tojson)")
-              end' <<< "$JULIA_VERSIONS")
-          fi
-          {
-            echo "julia_versions=$versions"
-            echo "coverage_version=$(jq -r '.[0]' <<< "$versions")"
-            echo "multi_version=$(jq 'length > 1' <<< "$versions")"
-          } >> "$GITHUB_OUTPUT"
       - id: expand
         run: |
           expanded=$(jq -c --argjson map "${SHARDS:-null}" '
@@ -157,11 +139,18 @@ jobs:
           echo "backends=$expanded" >> "$GITHUB_OUTPUT"
   ad:
     name: >-
-      ${{ matrix.backend.label }}${{
-        needs.plan.outputs.multi_version == 'true'
+      ${{ matrix.backend.label || matrix.backend.name }}${{
+        fromJSON(inputs.julia_versions || '[]')[1] != null
         && format(' (Julia {0})', matrix.julia) || '' }}
     needs: plan
+    # `plan` is skipped when no backend is sharded, so the draft check is
+    # repeated here.
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft != true
+          && (needs.plan.result == 'success' || needs.plan.result == 'skipped') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # AD backends (esp. Enzyme) are the slowest legs; cap them so a hung
     # gradient compile is killed rather than holding a runner for hours.
     # 60 was too tight to tell a hang from a slow sweep: Enzyme forward on
@@ -173,20 +162,21 @@ jobs:
     strategy:
       fail-fast: ${{ inputs.fail_fast }}
       matrix:
-        backend: ${{ fromJSON(needs.plan.outputs.backends) }}
-        julia: ${{ fromJSON(needs.plan.outputs.julia_versions) }}
+        backend: ${{ fromJSON(needs.plan.outputs.backends || inputs.backends) }}
+        julia: ${{ fromJSON(inputs.julia_versions || format('["{0}"]', inputs.julia-version)) }}
     env:
       TEST_PROJECT: ${{ inputs.test_project }}
       # Only the first listed version uploads, so a flag is not counted twice.
       UPLOAD_COVERAGE: >-
         ${{ inputs.coverage
-            && matrix.julia == needs.plan.outputs.coverage_version }}
+            && matrix.julia == fromJSON(inputs.julia_versions || format('["{0}"]', inputs.julia-version))[0] }}
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
+      # Every backend runs in the same environment, so they share one cache.
+      - uses: $/.github/actions/setup-julia
         with:
           version: ${{ matrix.julia }}
-      - uses: julia-actions/cache@v3
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=ad;julia=${{ matrix.julia }}
       # Julia before 1.11 ignores `[sources]`, so develop the test project's
       # path sources by hand there.
       - name: Instantiate ${{ inputs.test_project }}
@@ -203,7 +193,9 @@ jobs:
       - name: Set JULIA_NUM_THREADS
         if: inputs.julia_threads != ''
         shell: bash
-        run: echo "JULIA_NUM_THREADS=${{ inputs.julia_threads }}" >> "$GITHUB_ENV"
+        env:
+          THREADS: ${{ inputs.julia_threads }}
+        run: echo "JULIA_NUM_THREADS=$THREADS" >> "$GITHUB_ENV"
       # `--code-coverage=@.` tracks only files under the repository root, so
       # Enzyme, GPUCompiler and LLVM are not instrumented. Before Julia 1.11
       # any coverage disables pkgimages for all packages, so those versions
@@ -218,7 +210,7 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Run AD gradient tests
         env:
-          AD_SHARD: ${{ matrix.backend.shard }}/${{ matrix.backend.shards }}
+          AD_SHARD: ${{ matrix.backend.shard || 1 }}/${{ matrix.backend.shards || 1 }}
         run: |
           julia --project="$TEST_PROJECT" \
             --code-coverage="${{ steps.cov.outputs.mode }}" \

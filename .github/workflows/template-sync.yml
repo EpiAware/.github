@@ -50,7 +50,7 @@
 #     schedule:
 #       - cron: '0 4 * * 1'
 #     workflow_dispatch:
-#     # Only so the `sync` check reports green on a Dependabot PR.
+#     # Only so the `sync` check reports on a Dependabot PR.
 #     pull_request:
 #   permissions:
 #     contents: write
@@ -63,10 +63,10 @@
 #         ad: true
 #         # String inputs are quoted, e.g. benchmarks: 'true'.
 #
-# On a pull_request event the job is a clean no-op. It only ever pushes to a
-# branch it opened itself, and a Dependabot PR runs with a read-only token and
-# no Actions secrets (#215, #256). It stays a running job rather than an
-# if-skipped one so a required-check gate on `sync` stays satisfied.
+# On a pull_request event the job is skipped. It only ever pushes to a branch
+# it opened itself, and a Dependabot PR runs with a read-only token and no
+# Actions secrets (#215, #256). A skipped job still reports `sync` as passed to
+# a required-check gate, and does not wait for a runner.
 
 name: Template sync
 
@@ -114,13 +114,12 @@ on:
         description: >-
           Pass freshen_reusable_refs = true to update, which moves each
           EpiAware/.github reusable pin forward to the newest commit that
-          touched the workflow it wraps. It only ever moves a pin forward, so
-          it cannot revert a Dependabot bump. The resulting workflow change is
-          reported in the drift issue, not pushed. Set false to leave pins
-          to Dependabot entirely.
+          touched the workflow it wraps. The resulting workflow change is
+          reported in the drift issue, not pushed. Off by default, which
+          leaves pins to Dependabot.
         required: false
         type: boolean
-        default: true
+        default: false
       kit_ref:
         description: >-
           Git ref of EpiAware/EpiAwarePackageTools.jl to install instead of
@@ -133,7 +132,11 @@ on:
 
 jobs:
   sync:
+    # A pull request run has nothing to sync. A skipped job counts as passed
+    # for a required check, and takes no runner.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     concurrency:
       group: template-sync-${{ github.repository }}-${{ github.ref }}
       cancel-in-progress: true
@@ -146,37 +149,24 @@ jobs:
       # is absent if the run failed at or before checkout.
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Skip on a pull request
-        if: github.event_name == 'pull_request'
-        run: |
-          echo "template-sync does not run on a pull request: it cannot push"
-          echo "to a branch it did not open (#215), and the Dependabot context"
-          echo "cannot access what a sync needs (#256). The scheduled run"
-          echo "detects drift and opens a PR or an issue."
-
       - uses: actions/checkout@v7
-        if: github.event_name != 'pull_request'
         with:
           fetch-depth: 0
       - uses: julia-actions/setup-julia@v3
-        if: github.event_name != 'pull_request'
         with:
           version: '1'
       - uses: julia-actions/cache@v3
-        if: github.event_name != 'pull_request'
 
       # update reconciles docs/make.jl's deploy_url against the gh-pages
       # CNAME (a Pages custom domain set out of band); a mismatch ships a
       # CSS-less site CI cannot otherwise see. The default checkout does not
       # fetch gh-pages. `|| true` for a repo that never deployed.
       - name: Fetch gh-pages so the docs custom domain can be reconciled
-        if: github.event_name != 'pull_request'
         run: git fetch --depth=1 origin gh-pages || true
 
       # Inputs reach Julia through the environment, not by splicing them into
       # the script, so a caller value cannot inject code.
       - name: Re-apply the managed EpiAware standard
-        if: github.event_name != 'pull_request'
         env:
           # freshen_reusable_refs reads the org's .github through `gh`.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -268,7 +258,6 @@ jobs:
           JULIA
 
       - name: Classify the drift
-        if: github.event_name != 'pull_request'
         id: drift
         run: |
           set -euo pipefail
@@ -318,7 +307,6 @@ jobs:
       # One report per repo, found by a marker in the body rather than by
       # title, so a retitled issue is still recognised and refreshed.
       - name: Find the open drift report
-        if: github.event_name != 'pull_request'
         id: report
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -335,9 +323,7 @@ jobs:
       # Workflow drift: report it. Refreshes the open issue rather than
       # opening a fresh one every week.
       - name: Open or refresh the workflow-drift issue
-        if: >-
-          github.event_name != 'pull_request' &&
-          steps.drift.outputs.blocked_count != '0'
+        if: steps.drift.outputs.blocked_count != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXISTING: ${{ steps.report.outputs.issue }}
@@ -409,9 +395,7 @@ jobs:
       # Workflows back in line: close the report so a stale issue does not
       # outlive the drift it described.
       - name: Close the workflow-drift issue once resolved
-        if: >-
-          github.event_name != 'pull_request' &&
-          steps.drift.outputs.blocked_count == '0'
+        if: steps.drift.outputs.blocked_count == '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXISTING: ${{ steps.report.outputs.issue }}
@@ -427,9 +411,7 @@ jobs:
       # the commit, so the push succeeds even when both kinds of drift are
       # present.
       - name: Open a PR for the drift CI can push
-        if: >-
-          github.event_name != 'pull_request' &&
-          steps.drift.outputs.pushable_count != '0'
+        if: steps.drift.outputs.pushable_count != '0'
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -459,7 +441,6 @@ jobs:
 
       # A clean run means any open failure tracker is stale, so close it.
       - name: Close the failure issue once a sync lands cleanly
-        if: github.event_name != 'pull_request' && success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -478,7 +459,6 @@ jobs:
       # found by label and edited in place, closed by the first successful
       # sync that raises none. A failed sync leaves it alone.
       - name: Open, refresh or close the sync-warnings issue
-        if: github.event_name != 'pull_request' && success()
         # A reporting failure is not a sync failure, so it must not open the
         # template-sync failure issue below.
         continue-on-error: true
@@ -556,7 +536,7 @@ jobs:
       # instead of a red X nobody opens (#352). Edited in place, not
       # duplicated, so a failure repeating every week stays one issue.
       - name: Report the failure as an issue
-        if: failure() && github.event_name != 'pull_request'
+        if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

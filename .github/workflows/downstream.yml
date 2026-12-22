@@ -66,6 +66,8 @@ jobs:
     if: ${{ inputs.downstreams != '[]' && inputs.downstreams != '' }}
     name: ${{ matrix.downstream.repo }}${{ matrix.downstream.group && format(' ({0})', matrix.downstream.group) || '' }}
     runs-on: ${{ inputs.os }}
+    permissions:
+      contents: read
     timeout-minutes: ${{ matrix.downstream.timeout_minutes || inputs.timeout_minutes }}
     # Allow a downstream to opt out of reding the run via allow_fail.
     continue-on-error: ${{ matrix.downstream.allow_fail || false }}

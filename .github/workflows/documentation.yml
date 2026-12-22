@@ -68,8 +68,9 @@ jobs:
     # two docs builds finishing together lose the race and one goes red with
     # "failed to push some refs" after building correctly. Serialise per
     # repository rather than per ref: the collision is between *different*
-    # PRs, so a ref-scoped group would not see it. Queued rather than
-    # cancelled. Each preview still has to be published.
+    # PRs, so a ref-scoped group would not see it. `queue: max` lets every
+    # waiting build keep its place; by default a group holds one, so a pull
+    # request build cancelled a waiting deploy from `main` (#91).
     # With split_deploy only the deploy job needs that group, so the build
     # is keyed per ref and a newer pull request push cancels the older one.
     concurrency:
@@ -77,6 +78,7 @@ jobs:
         ${{ inputs.split_deploy
             && format('docs-build-{0}-{1}', github.repository, github.ref)
             || format('gh-pages-deploy-{0}', github.repository) }}
+      queue: ${{ inputs.split_deploy && 'single' || 'max' }}
       cancel-in-progress: ${{ inputs.split_deploy && github.event_name == 'pull_request' }}
     # Docs build/deploy; cap so a hung Documenter run frees the runner.
     # Configurable so MCMC-heavy docs (multi-chain sampling + plots) can raise it.
@@ -86,10 +88,10 @@ jobs:
       DOCS_SKIP_DEPLOY: ${{ inputs.split_deploy && 'true' || '' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
+      - uses: $/.github/actions/setup-julia
         with:
           version: ${{ inputs.julia_version }}
-      - uses: julia-actions/cache@v3
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=docs;julia=${{ inputs.julia_version }}
       - run: |
           julia --project=docs -e '
             using Pkg
@@ -111,56 +113,21 @@ jobs:
           retention-days: 1
       - name: Comment PR with docs preview
         if: github.event_name == 'pull_request' && !inputs.split_deploy
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const pr_number = context.issue.number;
-            const repo_owner = context.repo.owner;
-            const repo_name = context.repo.repo;
-
-            const docs_url = `https://${repo_owner}.github.io/${repo_name}/previews/PR${pr_number}/`;
-
-            const comment_body = `
-            📖 **Documentation preview** is ready!
-
-            View the docs for this PR at: ${docs_url}
-
-            *This preview will be updated automatically when you push new commits.*
-            `;
-
-            // Get existing comments to avoid duplicates
-            const comments = await github.rest.issues.listComments({
-              owner: repo_owner,
-              repo: repo_name,
-              issue_number: pr_number
-            });
-
-            const bot_comment = comments.data.find(comment =>
-              comment.user.login === 'github-actions[bot]' &&
-              comment.body.includes('Documentation preview')
-            );
-
-            if (bot_comment) {
-              // Update existing comment
-              await github.rest.issues.updateComment({
-                owner: repo_owner,
-                repo: repo_name,
-                comment_id: bot_comment.id,
-                body: comment_body
-              });
-            } else {
-              // Create new comment
-              await github.rest.issues.createComment({
-                owner: repo_owner,
-                repo: repo_name,
-                issue_number: pr_number,
-                body: comment_body
-              });
-            }
+        uses: $/.github/actions/docs-preview-comment
 
   deploy:
-    if: inputs.split_deploy
+    # Only runs that can publish something. The kit deploys `main`, tags and
+    # previews of pull requests from this repository; for a push to any other
+    # branch it does nothing. A fork's token cannot push, and a Dependabot
+    # preview is not worth a runner.
+    if: >-
+      inputs.split_deploy && (
+        github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.user.login != 'dependabot[bot]'
+        || github.event_name != 'pull_request'
+        && (github.ref == 'refs/heads/main'
+            || startsWith(github.ref, 'refs/tags/')))
     needs: Documenter
     permissions:
       contents: write
@@ -182,12 +149,12 @@ jobs:
     timeout-minutes: ${{ inputs.deploy_timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
+      - uses: $/.github/actions/setup-julia
         with:
           version: ${{ inputs.julia_version }}
-      - uses: julia-actions/cache@v3
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=docs;julia=${{ inputs.julia_version }}
       # The deploy only loads EpiAwarePackageTools, so skip precompiling the
-      # docs environment while this job holds the repository-wide lock.
+      # docs environment to keep this job short.
       - run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
         env:
           JULIA_PKG_PRECOMPILE_AUTO: 0
@@ -215,50 +182,4 @@ jobs:
           DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
       - name: Comment PR with docs preview
         if: github.event_name == 'pull_request'
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const pr_number = context.issue.number;
-            const repo_owner = context.repo.owner;
-            const repo_name = context.repo.repo;
-
-            const docs_url = `https://${repo_owner}.github.io/${repo_name}/previews/PR${pr_number}/`;
-
-            const comment_body = `
-            📖 **Documentation preview** is ready!
-
-            View the docs for this PR at: ${docs_url}
-
-            *This preview will be updated automatically when you push new commits.*
-            `;
-
-            // Get existing comments to avoid duplicates
-            const comments = await github.rest.issues.listComments({
-              owner: repo_owner,
-              repo: repo_name,
-              issue_number: pr_number
-            });
-
-            const bot_comment = comments.data.find(comment =>
-              comment.user.login === 'github-actions[bot]' &&
-              comment.body.includes('Documentation preview')
-            );
-
-            if (bot_comment) {
-              // Update existing comment
-              await github.rest.issues.updateComment({
-                owner: repo_owner,
-                repo: repo_name,
-                comment_id: bot_comment.id,
-                body: comment_body
-              });
-            } else {
-              // Create new comment
-              await github.rest.issues.createComment({
-                owner: repo_owner,
-                repo: repo_name,
-                issue_number: pr_number,
-                body: comment_body
-              });
-            }
+        uses: $/.github/actions/docs-preview-comment

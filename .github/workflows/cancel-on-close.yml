@@ -56,9 +56,10 @@ jobs:
             exit 0
           fi
           echo "Cancelling active runs on branch: $HEAD_REF"
-          # in_progress and queued are the run statuses that still hold or
-          # are waiting for a runner; completed runs are left untouched.
-          for status in in_progress queued; do
+          # in_progress and queued runs hold or wait for a runner. A pending
+          # run waits behind another in its concurrency group and would start
+          # once that one is cancelled, so pending runs are cancelled first.
+          for status in pending queued in_progress; do
             ids=$(gh run list \
               --branch "$HEAD_REF" \
               --status "$status" \

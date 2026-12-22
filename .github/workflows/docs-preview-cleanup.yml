@@ -27,15 +27,36 @@ jobs:
           ref: gh-pages
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Delete preview and history + push changes
+        shell: bash
+        # gh-pages only needs its current tree, so each cleanup replaces the
+        # branch with one parentless commit. The push names the commit it
+        # replaces: if a docs deploy landed since the fetch, the push is
+        # refused and the cleanup starts again from the new tip. A plain
+        # force push would erase that deploy.
         run: |
-            if [ -d "previews/PR$PRNUM" ]; then
-              git config user.name "$GIT_USER_NAME"
-              git config user.email "$GIT_USER_EMAIL"
-              git rm -rf "previews/PR$PRNUM"
-              git commit -m "delete preview for PR$PRNUM"
-              git branch gh-pages-new $(echo "delete history" | git commit-tree HEAD^{tree})
-              git push --force origin gh-pages-new:gh-pages
-            fi
+            set -euo pipefail
+            git config user.name "$GIT_USER_NAME"
+            git config user.email "$GIT_USER_EMAIL"
+            for attempt in 1 2 3 4 5; do
+              git fetch --depth=1 origin gh-pages
+              git reset -q --hard FETCH_HEAD
+              tip=$(git rev-parse HEAD)
+              if [ ! -d "previews/PR$PRNUM" ]; then
+                echo "no preview for PR$PRNUM"
+                exit 0
+              fi
+              git rm -rq "previews/PR$PRNUM"
+              flat=$(echo "delete history" | git commit-tree "$(git write-tree)")
+              if git push --force-with-lease="gh-pages:$tip" \
+                  origin "$flat:refs/heads/gh-pages"; then
+                echo "deleted preview for PR$PRNUM on attempt $attempt"
+                exit 0
+              fi
+              echo "gh-pages moved during attempt $attempt; retrying"
+              sleep $(( attempt * 5 ))
+            done
+            echo "::error::could not push the cleanup after 5 attempts"
+            exit 1
         env:
             PRNUM: ${{ github.event.number }}
             GIT_USER_NAME: ${{ inputs.git_user_name }}
