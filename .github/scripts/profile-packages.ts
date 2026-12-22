@@ -9,11 +9,11 @@
 //
 // For each package it fills in the logo (with its dark version where the
 // repository has one), the name and link, the repository description, the
-// stars, the installs from the Julia package server (via juliapkgstats.com,
-// "–" when they cannot be read) and the Docs and Source links. Only public,
+// stars, the installs (unique users without CI, from the epiaware.org stats, or
+// "–" for a package not there) and the Docs and Source links. Only public,
 // unarchived EpiAware repositories are listed.
 //
-// If GitHub cannot be read, or no repository has a section topic yet, the
+// If GitHub or the stats cannot be read, or no repository has a section topic yet, the
 // README is left as it is.
 //
 //   deno run --allow-net --allow-env=GITHUB_TOKEN --allow-read=profile \
@@ -21,6 +21,7 @@
 
 export const ORG = "EpiAware";
 const PATH = "profile/README.md";
+const STATS_URL = "https://epiaware.org/packages/stats.yml";
 const START = "<!-- packages:start";
 const END = "<!-- packages:end -->";
 const TIMEOUT_MS = 15000;
@@ -66,10 +67,6 @@ export function sectionOf(repo: Repo): string | null {
   const topics = repo.topics ?? [];
   return SECTIONS.find((s) => topics.includes(s.topic))?.title ?? null;
 }
-
-// Julia package name for juliapkgstats.com, or null for non-Julia repos.
-export const juliaName = (repo: Repo) =>
-  repo.name.endsWith(".jl") ? repo.name.slice(0, -3) : null;
 
 export const logoUrl = (repo: Repo, file: string) =>
   `https://raw.githubusercontent.com/${ORG}/${repo.name}/` +
@@ -168,24 +165,28 @@ export async function exists(get: Get, url: string): Promise<boolean> {
   }
 }
 
-// Total installs from juliapkgstats.com, or null when it cannot be read.
-export async function installs(get: Get, name: string): Promise<number | null> {
-  try {
-    const res = await get(
-      `https://juliapkgstats.com/api/v1/total_downloads/${name}`,
-    );
-    if (!res.ok) {
-      await res.body?.cancel();
-      return null;
-    }
-    const n = Number((await res.json()).total_requests);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  } catch {
-    return null;
+// Installs for each package from the epiaware.org stats: unique users of the
+// Julia package server, leaving out CI. This is the count the impact figures
+// add up. Fails if the stats cannot be read, so the README keeps its figures.
+export async function siteInstalls(
+  get: Get,
+): Promise<Map<string, number | null>> {
+  const res = await get(STATS_URL);
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error(`package stats: HTTP ${res.status}`);
   }
+  const [summary] = await res.json() as {
+    package_stats: { name: string; installs: number | null }[];
+  }[];
+  return new Map(summary.package_stats.map((p) => [p.name, p.installs]));
 }
 
-export async function buildRows(get: Get, repos: Repo[]): Promise<Row[]> {
+export async function buildRows(
+  get: Get,
+  repos: Repo[],
+  installs: Map<string, number | null>,
+): Promise<Row[]> {
   return await Promise.all(
     repos.filter((r) => sectionOf(r) !== null).map(async (repo) => {
       const [logo, logoDark] = await Promise.all(
@@ -194,12 +195,11 @@ export async function buildRows(get: Get, repos: Repo[]): Promise<Row[]> {
           return await exists(get, url) ? url : null;
         }),
       );
-      const julia = juliaName(repo);
       return {
         repo,
         logo,
         logoDark: logo ? logoDark : null,
-        installs: julia ? await installs(get, julia) : null,
+        installs: installs.get(repo.name) ?? null,
       };
     }),
   );
@@ -211,7 +211,7 @@ async function main() {
   let rows: Row[];
   try {
     const repos = await orgRepos(get, Deno.env.get("GITHUB_TOKEN"));
-    rows = await buildRows(get, repos);
+    rows = await buildRows(get, repos, await siteInstalls(get));
   } catch (err) {
     console.warn(`Package tables not refreshed: ${(err as Error).message}`);
     return;

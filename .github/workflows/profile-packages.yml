@@ -39,7 +39,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
           deno run
-          --allow-net=api.github.com,raw.githubusercontent.com,juliapkgstats.com
+          --allow-net=api.github.com,raw.githubusercontent.com,epiaware.org
           --allow-env=GITHUB_TOKEN --allow-read=profile --allow-write=profile
           .github/scripts/profile-packages.ts
 

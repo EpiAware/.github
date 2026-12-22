@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import {
   buildRows,
   exists,
-  installs,
   orgRepos,
   packagesBlock,
   replaceBlock,
   type Repo,
   sectionOf,
+  siteInstalls,
   tableRow,
 } from "./profile-packages.ts";
 
@@ -122,21 +122,25 @@ Deno.test("orgRepos pages through the org and fails on an error", async () => {
   );
 });
 
-Deno.test("installs and exists fall back quietly", async () => {
-  const ok = (body: unknown) => () => Promise.resolve(Response.json(body));
-  assert.equal(await installs(ok({ total_requests: "506" }), "A"), 506);
-  assert.equal(await installs(ok({ total_requests: "0" }), "A"), null);
-  assert.equal(
-    await installs(() => Promise.reject(new Error("down")), "A"),
-    null,
+const ok = (body: unknown) => () => Promise.resolve(Response.json(body));
+
+Deno.test("siteInstalls reads each package and fails on an error", async () => {
+  const got = await siteInstalls(ok([{
+    package_stats: [{ name: "A.jl", installs: 7 }, {
+      name: "B.jl",
+      installs: null,
+    }],
+  }]));
+  assert.equal(got.get("A.jl"), 7);
+  assert.equal(got.get("B.jl"), null);
+  await assert.rejects(
+    () =>
+      siteInstalls(() => Promise.resolve(new Response("", { status: 500 }))),
+    /HTTP 500/,
   );
-  assert.equal(
-    await installs(
-      () => Promise.resolve(new Response("", { status: 500 })),
-      "A",
-    ),
-    null,
-  );
+});
+
+Deno.test("exists falls back quietly", async () => {
   assert.equal(await exists(ok({}), "u"), true);
   assert.equal(
     await exists(() => Promise.resolve(new Response("", { status: 404 })), "u"),
@@ -148,22 +152,20 @@ Deno.test("installs and exists fall back quietly", async () => {
 Deno.test("buildRows keeps tagged repos and finds logos", async () => {
   const get = (url: string) =>
     Promise.resolve(
-      url.includes("juliapkgstats")
-        ? Response.json({ total_requests: "7" })
-        : new Response("", {
-          status: url.includes("A.jl") && url.endsWith("logo.svg") ? 200 : 404,
-        }),
+      new Response("", {
+        status: url.includes("A.jl") && url.endsWith("logo.svg") ? 200 : 404,
+      }),
     );
   const rows = await buildRows(get, [
     repo("A.jl", ["epiaware-stable"]),
     repo("B", ["epiaware-tooling"]),
     repo("C.jl", []),
-  ]);
+  ], new Map([["A.jl", 7]]));
   assert.equal(rows.length, 2);
   assert.match(rows[0].logo!, /A\.jl\/main\/docs\/src\/assets\/logo\.svg$/);
   assert.equal(rows[0].logoDark, null);
   assert.equal(rows[0].installs, 7);
   assert.equal(rows[1].logo, null);
-  // Not a Julia package, so no installs are looked up.
+  // Not in the site's stats.
   assert.equal(rows[1].installs, null);
 });
