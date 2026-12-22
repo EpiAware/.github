@@ -1,0 +1,14 @@
+# Temporary probe, removed before review.
+name: zz-queue-static
+on:
+  push:
+    branches: [claude/actions-efficiency-98]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    concurrency: {group: q1, queue: max, cancel-in-progress: false}
+    steps:
+      - run: 'true'

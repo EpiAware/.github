@@ -1,0 +1,15 @@
+# Temporary probe, removed before review.
+name: zz-self-ref
+on:
+  push:
+    branches: [claude/actions-efficiency-98]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: $/.github/actions/setup-julia
+        with: {version: '1'}
