@@ -34,7 +34,7 @@ caller and overrides only where it genuinely differs.
 | `ad.yml` | AD gradient suite, internally matrixed over a backend list | `backends` (default: the six EpiAware backends below), `julia-version`, `test_project` (`test/ad`), `coverage_directories` (`src,ext`), `fail_fast` (`false`) |
 | `ad-backend.yml` | Single-backend AD runner (one check per caller job) | `name`, `tag`, `flag`, `julia-version`, `test_project`, `coverage_directories` |
 | `downstream.yml` | Reverse-dependency tests (opt-in), internally matrixed over a downstream list | `downstreams` (`[]`), `julia_version`, `os`, `coverage` |
-| `release-nudge.yml` | Opens/refreshes a single issue when `main` has unreleased changes | `julia_version`, `registry` (`General`), `branch` (`main`), `label` (`release-nudge`), `stale_days` (`14`); optional secret `DOCUMENTER_KEY` |
+| `release-nudge.yml` | Opens/refreshes a single issue when `main` has unreleased changes | `julia_version`, `registry` (`General`), `branch` (`main`), `label` (`release-nudge`); optional secret `DOCUMENTER_KEY` |
 | `major-version-tag.yml` | Maintains the moving `@v1` tag (runs here) | — |
 
 `ad.yml` matrixes over its `backends` input internally
@@ -124,12 +124,12 @@ bump is still needed or only registration is outstanding, and the
 concrete `/version`/`/register` steps. When nothing is unreleased it
 closes any open nudge issue instead and stays silent.
 
-An open nudge issue is never edited in place: it embeds its computed
-state (`Project.toml` version + unreleased commit count) in an HTML
-comment, and a run that finds the state has changed, or finds the
-issue has sat open for at least `stale_days` days regardless, closes
-it with a short "superseded" comment and opens a fresh one. This keeps
-the issue honest without an unbounded edit history.
+While changes stay unreleased, the open issue is edited in place, so it
+keeps its number and discussion.
+A package with no release, version tag or registry entry is skipped, and any
+nudge still open on it is closed.
+The `stale_days` input is no longer used, and is kept so that callers passing
+it still start.
 
 The issue also warns when the repository has no `DOCUMENTER_KEY`
 secret. Without it TagBot tags with the Actions app token, GitHub
