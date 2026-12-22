@@ -114,13 +114,12 @@ on:
         description: >-
           Pass freshen_reusable_refs = true to update, which moves each
           EpiAware/.github reusable pin forward to the newest commit that
-          touched the workflow it wraps. It only ever moves a pin forward, so
-          it cannot revert a Dependabot bump. The resulting workflow change is
-          reported in the drift issue, not pushed. Set false to leave pins
-          to Dependabot entirely.
+          touched the workflow it wraps. The resulting workflow change is
+          reported in the drift issue, not pushed. Off by default, which
+          leaves pins to Dependabot.
         required: false
         type: boolean
-        default: true
+        default: false
       kit_ref:
         description: >-
           Git ref of EpiAware/EpiAwarePackageTools.jl to install instead of
