@@ -46,6 +46,19 @@ forward, Mooncake reverse, Enzyme forward, Enzyme reverse. Override
 different set. `ad-backend.yml` (one backend per call, its own check name)
 remains for packages that need per-backend checks rather than a matrix.
 
+### Julia setup and caches
+
+The test, AD, downgrade and docs workflows share `.github/actions/setup-julia`.
+It installs Julia and restores the package cache, with two choices to know
+about:
+
+- Packages are precompiled for the `haswell` CPU type, which every hosted x64
+  runner supports. Julia rejects code compiled for a different CPU, so caches
+  made for one runner were often recompiled on the next. Set
+  `JULIA_CPU_TARGET` to override it. The benchmark workflows do not use it.
+- Pull requests read the base branch's cache and save one only when none was
+  found, because each repository has 10 GB for all its caches.
+
 ### Fast-failing and runner efficiency
 
 Every job sets a `timeout-minutes` so a hung run ("runner lost
