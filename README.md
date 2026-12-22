@@ -34,6 +34,7 @@ caller and overrides only where it genuinely differs.
 | `ad.yml` | AD gradient suite, internally matrixed over a backend list | `backends` (default: the six EpiAware backends below), `julia-version`, `test_project` (`test/ad`), `coverage_directories` (`src,ext`), `fail_fast` (`false`) |
 | `ad-backend.yml` | Single-backend AD runner (one check per caller job) | `name`, `tag`, `flag`, `julia-version`, `test_project`, `coverage_directories` |
 | `downstream.yml` | Reverse-dependency tests (opt-in), internally matrixed over a downstream list | `downstreams` (`[]`), `julia_version`, `os`, `coverage` |
+| `trim.yml` | Build a small app with JuliaC and `--trim=safe`, and check it prints the same as ordinary Julia (opt-in) | `project` (`test/trim`), `app`, `julia_version` (`1.12`), `juliac_version` (`0.3`), `timeout_minutes` (`45`) |
 | `release-nudge.yml` | Opens/refreshes a single issue when `main` has unreleased changes | `julia_version`, `registry` (`General`), `branch` (`main`), `label` (`release-nudge`); optional secret `DOCUMENTER_KEY` |
 | `major-version-tag.yml` | Maintains the moving `@v1` tag (runs here) | — |
 
