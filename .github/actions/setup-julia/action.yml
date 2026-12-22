@@ -1,0 +1,45 @@
+name: Set up Julia
+description: >-
+  Install Julia, choose a CPU target every hosted runner can load, and restore
+  the depot cache.
+
+inputs:
+  version:
+    description: 'Julia version to install'
+    required: true
+  cache-name:
+    description: >-
+      Cache key prefix. Jobs that build the same environment pass the same
+      name so they share one cache.
+    required: false
+    default: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+  include-matrix:
+    description: 'Add the matrix values to the cache key'
+    required: false
+    default: 'true'
+  matrix:
+    description: >-
+      The job's matrix as JSON. A composite action cannot see its caller's
+      matrix, so the caller passes it.
+    required: false
+    default: 'null'
+
+runs:
+  using: composite
+  steps:
+    - uses: julia-actions/setup-julia@v3
+      with:
+        version: ${{ inputs.version }}
+    # Hosted x64 runners have several CPU types. By default Julia compiles
+    # packages for the CPU it runs on, and rejects that code on another type,
+    # so a restored cache was often recompiled in full. Every hosted x64
+    # runner supports the haswell instruction set. ARM runners keep the
+    # default, and a value the caller has set is left alone.
+    - if: runner.arch == 'X64' && env.JULIA_CPU_TARGET == ''
+      shell: bash
+      run: echo "JULIA_CPU_TARGET=haswell,-rdrnd" >> "$GITHUB_ENV"
+    - uses: julia-actions/cache@v3
+      with:
+        cache-name: ${{ inputs.cache-name }}
+        include-matrix: ${{ inputs.include-matrix }}
+        _matrix-json: ${{ inputs.matrix }}

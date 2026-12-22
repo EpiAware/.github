@@ -1,0 +1,10 @@
+# Temporary: checks which new workflow keys GitHub accepts. Removed before review.
+name: Syntax check
+on:
+  push:
+    branches: [claude/actions-efficiency-98]
+jobs:
+  call:
+    uses: ./.github/workflows/zz-syntax-check-called.yml
+    with:
+      split: false

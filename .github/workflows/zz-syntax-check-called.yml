@@ -1,0 +1,30 @@
+# Temporary: see zz-syntax-check.yml.
+name: Syntax check called
+on:
+  workflow_call:
+    inputs:
+      split:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    cache-mode: ${{ github.event_name == 'push' && 'read' || 'write' }}
+    concurrency:
+      group: probe-${{ github.repository }}
+      queue: ${{ inputs.split && 'single' || 'max' }}
+      cancel-in-progress: ${{ inputs.split && github.event_name == 'pull_request' }}
+    steps:
+      - name: Read a public pull request without a pull-requests scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/EpiAware/ReproductionNumber.jl/pulls/100/files" --jq 'length'
+      - uses: $/.github/actions/setup-julia
+        with:
+          version: '1'
+      - run: |
+          echo "target=$JULIA_CPU_TARGET"
+          julia -e 'using InteractiveUtils; versioninfo()'
