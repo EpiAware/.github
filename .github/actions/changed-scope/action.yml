@@ -34,7 +34,9 @@ runs:
             echo "::warning::could not list the changed files; running the suite"
             files=''
           fi
-          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$DOCS_ONLY"; then
+          # Not a pipe: `grep -q` stops at its first match, and with pipefail a
+          # long list would then read as docs only.
+          if [ -n "$files" ] && ! grep -Evq "$DOCS_ONLY" <<< "$files"; then
             run=false
             echo "Only docs changed; skipping the suite."
           fi
