@@ -54,8 +54,8 @@ about:
 
 - Packages are precompiled for the `haswell` CPU type, which every hosted x64
   runner supports. Julia rejects code compiled for a different CPU, so caches
-  made for one runner were often recompiled on the next. Set
-  `JULIA_CPU_TARGET` to override it. The benchmark workflows do not use it.
+  made for one runner were often recompiled on the next. The benchmark
+  workflows do not use it.
 - Pull requests read the base branch's cache and save one only when none was
   found, because each repository has 10 GB for all its caches.
 
