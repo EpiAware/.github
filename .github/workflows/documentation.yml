@@ -68,9 +68,9 @@ jobs:
     # two docs builds finishing together lose the race and one goes red with
     # "failed to push some refs" after building correctly. Serialise per
     # repository rather than per ref: the collision is between *different*
-    # PRs, so a ref-scoped group would not see it. `queue: max` lets every
-    # waiting build keep its place; by default a group holds one, so a pull
-    # request build cancelled a waiting deploy from `main` (#91).
+    # PRs, so a ref-scoped group would not see it. `queue: max` keeps
+    # every waiting build; by default only the newest waits and the rest are
+    # cancelled.
     # With split_deploy only the deploy job needs that group, so the build
     # is keyed per ref and a newer pull request push cancels the older one.
     concurrency:

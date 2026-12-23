@@ -61,8 +61,8 @@ on:
         default: 'release-nudge'
       stale_days:
         description: >-
-          No longer used: the open issue is now edited in place. Kept so
-          that callers passing it still start.
+          Deprecated and ignored. Passing an input that is not declared
+          stops the caller from starting, so it stays until none do.
         required: false
         type: number
         default: 14

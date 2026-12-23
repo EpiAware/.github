@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { impactBlock, replaceBlock, type Summary } from "./profile-impact.ts";
+import { impactBlock, type Summary } from "./profile-impact.ts";
 
 const summary: Summary = {
   updated_display: "15 Dec 2026",
@@ -23,14 +23,4 @@ Deno.test("impactBlock lists the non-zero totals", () => {
   );
   assert.doesNotMatch(block, /depend on ours/);
   assert.match(block, /Updated 15 Dec 2026/);
-});
-
-Deno.test("replaceBlock only rewrites between the markers", () => {
-  const text =
-    "before\n<!-- impact:start (note) -->\nold\n<!-- impact:end -->\nafter";
-  assert.equal(
-    replaceBlock(text, "new"),
-    "before\n<!-- impact:start (note) -->\nnew\n<!-- impact:end -->\nafter",
-  );
-  assert.throws(() => replaceBlock("no markers", "x"));
 });

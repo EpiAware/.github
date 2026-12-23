@@ -142,8 +142,6 @@ While changes stay unreleased, the open issue is edited in place, so it
 keeps its number and discussion.
 A package with no release, version tag or registry entry is skipped, and any
 nudge still open on it is closed.
-The `stale_days` input is no longer used, and is kept so that callers passing
-it still start.
 
 The issue also warns when the repository has no `DOCUMENTER_KEY`
 secret. Without it TagBot tags with the Actions app token, GitHub
