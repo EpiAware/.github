@@ -1,0 +1,97 @@
+name: Trim
+
+# Checks that a package works in a trimmed, compiled program. Builds the small
+# app in `project` with JuliaC and `--trim=safe`, runs it, runs the same code
+# in ordinary Julia, and fails unless both print the same text.
+#
+# The app is a package with an `@main` function that prints its results in a
+# fixed order. Round printed numbers, for example to 8 significant digits: the
+# compiled program can differ from ordinary Julia in the last few. Give the
+# package under test a path entry in the app's `[sources]`.
+#
+# The caller sets the path filters, so do not make this a required check: a
+# pull request the filters skip would wait for it for ever.
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: 'Folder of the app to build'
+        required: false
+        type: string
+        default: 'test/trim'
+      app:
+        description: >-
+          Module name of the app. Empty uses the `name` in its Project.toml.
+        required: false
+        type: string
+        default: ''
+      julia_version:
+        description: 'Julia version to build and run with (1.12 or later)'
+        required: false
+        type: string
+        default: '1.12'
+      juliac_version:
+        description: 'JuliaC.jl version to build with'
+        required: false
+        type: string
+        default: '0.3'
+      timeout_minutes:
+        description: 'Job timeout in minutes'
+        required: false
+        type: number
+        default: 45
+
+jobs:
+  trim:
+    # Draft pull requests skip this run; marking the PR ready for review
+    # (the caller's `ready_for_review` type) starts it.
+    if: github.event.pull_request.draft != true
+    name: Trim
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    permissions:
+      contents: read
+    env:
+      PROJECT: ${{ inputs.project }}
+      APP: ${{ inputs.app }}
+      JULIAC_VERSION: ${{ inputs.juliac_version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: $/.github/actions/setup-julia
+        with:
+          version: ${{ inputs.julia_version }}
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=trim;julia=${{ inputs.julia_version }}
+      - name: Install JuliaC
+        run: >-
+          julia --project="$RUNNER_TEMP/juliac" -e
+          'using Pkg; Pkg.add(name = "JuliaC", version = ENV["JULIAC_VERSION"])'
+      - name: Instantiate the app
+        run: julia --project="$PROJECT" -e 'using Pkg; Pkg.instantiate()'
+      - name: Build the trimmed program
+        working-directory: ${{ inputs.project }}
+        run: >-
+          julia --project="$RUNNER_TEMP/juliac"
+          -e 'using JuliaC; JuliaC.main(ARGS)' --
+          --output-exe trimapp --bundle "$RUNNER_TEMP/trimapp"
+          --trim=safe --experimental .
+      - name: Compare with ordinary Julia
+        shell: bash
+        run: |
+          if [ -z "$APP" ]; then
+            APP=$(julia -e 'using TOML
+              print(TOML.parsefile(joinpath(ENV["PROJECT"], "Project.toml"))["name"])')
+          fi
+          "$RUNNER_TEMP/trimapp/bin/trimapp" > "$RUNNER_TEMP/trimmed.txt"
+          julia --project="$PROJECT" -m "$APP" > "$RUNNER_TEMP/ordinary.txt"
+          cat "$RUNNER_TEMP/trimmed.txt"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/trimmed.txt"; then
+            echo "::error::the trimmed program printed nothing to compare"
+            exit 1
+          fi
+          if ! diff -u --label ordinary --label trimmed \
+              "$RUNNER_TEMP/ordinary.txt" "$RUNNER_TEMP/trimmed.txt"; then
+            echo "::error::the trimmed program and ordinary Julia print different results"
+            exit 1
+          fi
+          echo "Both print the same results."

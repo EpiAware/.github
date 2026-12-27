@@ -8,6 +8,11 @@ name: Release Nudge
 # what to do. When nothing is unreleased it closes any open nudge issue
 # and does nothing else, so a healthy package gets no noise.
 #
+# A package with no release, version tag or registry entry is skipped, and
+# any nudge still open on it is closed: there is no release to compare with.
+# When there is no tag and the registry lookup fails, the run cannot tell, so
+# it changes nothing.
+#
 # MENTION SAFETY: the issue body must never contain a literal '@'
 # character, because that text would itself fire a notification or (for
 # the registry bot's handle specifically) trigger registration. Two
@@ -24,21 +29,8 @@ name: Release Nudge
 # no handle is written anywhere in this file either (not even the
 # registry bot's own handle, not even inside a code span).
 #
-# STALENESS: an open nudge issue is closed (with an explanatory comment)
-# and replaced by a fresh one, rather than edited in place, when either:
-#   (a) the state embedded in its body — the Project.toml version and
-#       the unreleased commit count — no longer matches what this run
-#       just computed, i.e. more commits landed or the version changed.
-#       The best-effort registry lookup deliberately does NOT feed this
-#       comparison: it is a network call that can flip between "known"
-#       and "unknown" purely from transient flakiness, and folding that
-#       into the state would trigger a close+recreate cycle with no
-#       real change in the repo; or
-#   (b) the issue has been open at least `stale_days` days regardless of
-#       whether the state changed, so a nudge can never sit stale
-#       indefinitely just because nothing else happened to touch it.
-# See the `<!-- release-nudge-state: ... -->` marker embedded in the
-# issue body and the `stale` check in the script below.
+# ONE ISSUE: while changes stay unreleased, the open nudge issue is edited in
+# place, so it keeps its number and discussion. Editing notifies nobody.
 
 on:
   workflow_call:
@@ -69,9 +61,8 @@ on:
         default: 'release-nudge'
       stale_days:
         description: >-
-          Days an open nudge issue may sit untouched before it is closed
-          and replaced with a fresh one, even when the unreleased state
-          has not changed. See the STALENESS note above.
+          No longer used: the open issue is now edited in place. Kept so
+          that callers passing it still start.
         required: false
         type: number
         default: 14
@@ -86,7 +77,7 @@ jobs:
     # cap so a hung run frees the runner.
     timeout-minutes: 20
     permissions:
-      # issues: write to create/comment/close the nudge issue; contents:
+      # issues: write to create/edit/close the nudge issue; contents:
       # read to check out full history/tags and read Project.toml.
       issues: write
       contents: read
@@ -108,21 +99,18 @@ jobs:
           RN_REGISTRY: ${{ inputs.registry }}
           RN_BRANCH: ${{ inputs.branch }}
           RN_LABEL: ${{ inputs.label }}
-          RN_STALE_DAYS: ${{ inputs.stale_days }}
           # Presence only, never the key itself.
           RN_HAS_DOCUMENTER_KEY:
             ${{ secrets.DOCUMENTER_KEY != '' && 'true' || 'false' }}
         run: |
           using Pkg
           using TOML
-          using Dates
           using UUIDs: UUID
 
           const REPO = ENV["GH_REPO"]
           const BRANCH = get(ENV, "RN_BRANCH", "main")
           const LABEL = get(ENV, "RN_LABEL", "release-nudge")
           const REGISTRY = get(ENV, "RN_REGISTRY", "General")
-          const STALE_DAYS = parse(Int, get(ENV, "RN_STALE_DAYS", "14"))
           # Empty means either "no key" or "caller did not forward it";
           # the two are indistinguishable here, so callers need
           # `secrets: inherit` to avoid a spurious warning.
@@ -196,17 +184,16 @@ jobs:
               return first(sort(parsed; by = p -> p[2], rev = true))[1]
           end
 
-          # Highest non-yanked version registered in `REGISTRY`, or
-          # `nothing` when it cannot be determined (unregistered, the
-          # installer above failed, or the lookup itself fails).
-          # Best-effort: never fatal to the run.
+          # Highest non-yanked version registered in `REGISTRY`, `nothing`
+          # when the package is not in it, or `missing` when the lookup
+          # could not be done. Best-effort: never fatal to the run.
           function registry_version()
-              REG_AVAILABLE || return nothing
+              REG_AVAILABLE || return missing
               try
                   uuid = UUID(PROJECT["uuid"])
                   regs = reachable_registries()
                   idx = findfirst(r -> r.name == REGISTRY, regs)
-                  idx === nothing && return nothing
+                  idx === nothing && return missing
                   entry = get(regs[idx].pkgs, uuid, nothing)
                   entry === nothing && return nothing
                   info = registry_info(entry)
@@ -217,12 +204,12 @@ jobs:
               catch err
                   @warn "could not resolve $(REGISTRY) version" exception =
                       err
-                  return nothing
+                  return missing
               end
           end
 
           # Number of commits on HEAD since `tag` (all of HEAD when there
-          # is no prior tag, i.e. the package has never been released).
+          # is no matching tag, i.e. a version is only in the registry).
           function commits_since(tag)
               n = try
                   tag === nothing ?
@@ -293,7 +280,7 @@ jobs:
           # `<!-- release-nudge-state: ... -->` HTML-comment marker
           # already being present in the body (belt and braces, in
           # case a non-bot token is ever used to create the issue).
-          # The body check intentionally mirrors `STATE_RE` below
+          # The body check asks for the whole comment
           # rather than a bare `release-nudge-state:` substring, so a
           # human quoting the marker text in prose (e.g. this
           # workflow's own source, or a bug report pasting a nudge
@@ -349,8 +336,15 @@ jobs:
               return nothing
           end
 
-          function parse_gh_time(s::AbstractString)
-              return DateTime(replace(s, "Z" => ""))
+          function edit_issue(number::Int, title::AbstractString,
+                  body::AbstractString)
+              path, io = mktemp()
+              write(io, body)
+              close(io)
+              gh("issue", "edit", string(number), "--repo", REPO,
+                  "--title", String(title), "--body-file", path)
+              rm(path; force = true)
+              return nothing
           end
 
           # `tag` here must already be display-safe (sanitised via
@@ -363,12 +357,13 @@ jobs:
           function build_body(tag, subjects, tag_version, reg_version,
                   released_version, n_commits, bump_needed, state)
               since_desc = tag === nothing ?
-                  "the first commit (no release found yet)" :
+                  "the first commit (no matching Git tag)" :
                   "the last release (tag `$(tag)`)"
 
               released_str = if tag_version === nothing &&
                                  reg_version === nothing
-                  "none found (no prior release or registry entry)"
+                  # A release exists, but its tag is not a version number.
+                  "tag `$(tag)` (not a version number)"
               elseif tag_version !== nothing && reg_version !== nothing &&
                      tag_version != reg_version
                   "$(released_version) (tag `$(tag)`; $(REGISTRY) " *
@@ -455,8 +450,6 @@ jobs:
               return join(sections, "\n\n")
           end
 
-          const STATE_RE = r"<!-- release-nudge-state: (.*?) -->"
-
           function main()
               # `tag` (raw) drives the actual git commands below and is
               # never itself put in the body. `tag_display` is the only
@@ -465,15 +458,35 @@ jobs:
               tag_display = tag === nothing ? nothing : strip_mentions(tag)
               tag_version = tag === nothing ? nothing :
                   tryparse(VersionNumber, lstrip(tag, 'v'))
-              reg_version = registry_version()
+              reg_lookup = registry_version()
+              reg_version = coalesce(reg_lookup, nothing)
               released_version = best_version(tag_version, reg_version)
 
               n_commits = commits_since(tag)
               subjects = recent_subjects(tag)
               has_unreleased = n_commits > 0
 
+              if tag === nothing && ismissing(reg_lookup)
+                  println("No release or version tag, and the registry " *
+                          "could not be read; changing nothing.")
+                  return
+              end
+
               ensure_label()
               existing = existing_issue()
+
+              if tag === nothing && reg_version === nothing
+                  println("$(PKG_NAME) has never been released; " *
+                          "nothing to do.")
+                  if existing !== nothing
+                      close_issue(existing,
+                          "This package has not been released yet, so " *
+                          "there is no release to compare with. Nudges " *
+                          "start after its first release.")
+                      println("Closed nudge issue #$(existing).")
+                  end
+                  return
+              end
 
               if !has_unreleased
                   println("No unreleased changes on $(BRANCH); " *
@@ -491,8 +504,6 @@ jobs:
 
               bump_needed = released_version !== nothing &&
                   PROJECT_VERSION <= released_version
-              # Deliberately excludes the best-effort registry lookup --
-              # see the STALENESS note at the top of this file.
               state = "$(PROJECT_VERSION)|$(n_commits)"
 
               title = "Release nudge: $(PKG_NAME) has $(n_commits) " *
@@ -513,42 +524,11 @@ jobs:
               catch
                   ""
               end
-              prev_created = try
-                  gh("issue", "view", string(existing), "--repo", REPO,
-                      "--json", "createdAt", "--jq", ".createdAt")
-              catch
-                  ""
-              end
-              m = match(STATE_RE, prev_body)
-              prev_state = m === nothing ? nothing : m.captures[1]
-              age_days = isempty(prev_created) ? Inf :
-                  Dates.value(now() - parse_gh_time(prev_created)) /
-                  86_400_000
-
-              state_changed = prev_state === nothing || prev_state != state
-              stale = state_changed || age_days >= STALE_DAYS
-
-              if stale
-                  reason = state_changed ?
-                      "the unreleased state has changed since this " *
-                      "issue opened" :
-                      isfinite(age_days) ?
-                      "this issue has been open for " *
-                      "$(round(Int, age_days)) days without action " *
-                      "(staleness window: $(STALE_DAYS) days)" :
-                      "this issue's age could not be determined and " *
-                      "the staleness window ($(STALE_DAYS) days) " *
-                      "was assumed exceeded"
-                  close_issue(existing,
-                      "Superseded by a fresh release nudge: " *
-                      "$(reason). See the new issue for the current " *
-                      "status.")
-                  create_issue(title, body)
-                  println("Closed stale issue #$(existing); opened " *
-                          "a new one.")
+              if replace(prev_body, "\r" => "") == body
+                  println("Nudge issue #$(existing) is up to date.")
               else
-                  println("Existing nudge issue #$(existing) is " *
-                          "still current; nothing to do.")
+                  edit_issue(existing, title, body)
+                  println("Updated nudge issue #$(existing).")
               end
               return
           end

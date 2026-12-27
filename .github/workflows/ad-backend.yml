@@ -43,16 +43,18 @@ jobs:
   ad:
     name: ${{ inputs.name }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # AD gradient compiles (esp. Enzyme) are the slowest legs; cap them so
     # a hung run is killed rather than holding a runner for hours. See
     # `ad.yml` for why the cap is 120 rather than 60.
     timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
+      - uses: $/.github/actions/setup-julia
         with:
           version: ${{ inputs.julia-version }}
-      - uses: julia-actions/cache@v3
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=ad;julia=${{ inputs.julia-version }}
       - name: Instantiate ${{ inputs.test_project }}
         run: >-
           julia --project=${{ inputs.test_project }}

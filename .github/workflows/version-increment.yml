@@ -37,6 +37,7 @@ jobs:
   # denial without the increment job existing at all.
   resolve:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
@@ -123,6 +124,7 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.proceed == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
@@ -259,6 +261,7 @@ jobs:
       (needs.resolve.outputs.denied == 'true' ||
        needs.increment.result == 'success')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pull-requests: write
     steps:

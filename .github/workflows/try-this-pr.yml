@@ -14,6 +14,7 @@ on:
 jobs:
   write-comment:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Never fail a PR over a comment that could not be posted.
     continue-on-error: true
     permissions:

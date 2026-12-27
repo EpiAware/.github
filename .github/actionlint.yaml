@@ -1,0 +1,7 @@
+# actionlint 1.7.12 does not know these keys, which GitHub accepts. Drop an
+# entry once a release supports it.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+      - 'specifying action "\$/\.github/actions/.+" in invalid format'

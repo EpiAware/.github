@@ -48,6 +48,8 @@ jobs:
     if: github.event.pull_request.draft != true
     name: Downgrade Compat
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # Single suite against oldest deps; cap to free a hung runner.
     timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
@@ -57,36 +59,21 @@ jobs:
       # leaves required checks pending.
       - name: Check for code changes
         id: scope
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          DOCS_ONLY: ${{ inputs.docs_only_pattern }}
-        run: |
-          run=true
-          if [ -n "$PR" ] && [ -n "$DOCS_ONLY" ]; then
-            files=$(gh api "repos/$REPO/pulls/$PR/files" \
-              --paginate --jq '.[].filename')
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$DOCS_ONLY"; then
-              run=false
-              echo "Only docs changed; skipping the suite."
-            fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+        uses: $/.github/actions/changed-scope
+        with:
+          docs_only_pattern: ${{ inputs.docs_only_pattern }}
       - if: steps.scope.outputs.run == 'true'
         uses: actions/checkout@v7
       - if: steps.scope.outputs.run == 'true'
-        uses: julia-actions/setup-julia@v3
+        uses: $/.github/actions/setup-julia
         with:
           version: ${{ inputs.julia_version }}
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=downgrade;julia=${{ inputs.julia_version }}
       - if: steps.scope.outputs.run == 'true'
         uses: julia-actions/julia-downgrade-compat@v2
         with:
           mode: ${{ inputs.mode }}
           projects: ${{ inputs.projects }}
-      - if: steps.scope.outputs.run == 'true'
-        uses: julia-actions/cache@v3
       - if: steps.scope.outputs.run == 'true'
         uses: julia-actions/julia-buildpkg@v1
       - if: steps.scope.outputs.run == 'true'

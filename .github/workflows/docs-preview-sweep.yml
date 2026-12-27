@@ -92,18 +92,21 @@ jobs:
           # large enough that keeping their history is what bloats the repo.
           # Replace the branch with a single parentless commit each time.
           # A concurrent docs deploy can land between our checkout and our
-          # push, so rebuild the sweep against the new tip rather than
-          # force-pushing over it.
+          # push. The push names the commit it replaces, so it is refused in
+          # that case, and the sweep is rebuilt against the new tip.
+          tip=$(git rev-parse origin/gh-pages)
           for attempt in 1 2 3; do
             flat=$(echo "sweep previews for $removed closed PR(s)" \
                      | git commit-tree 'HEAD^{tree}')
-            if git push --force origin "$flat:gh-pages"; then
+            if git push --force-with-lease="gh-pages:$tip" \
+                origin "$flat:refs/heads/gh-pages"; then
               echo "pushed on attempt $attempt"
               exit 0
             fi
             echo "push rejected, retrying against the current gh-pages tip"
             git fetch origin gh-pages
             git reset --hard FETCH_HEAD
+            tip=$(git rev-parse HEAD)
             removed=0
             for dir in previews/PR*; do
               [ -d "$dir" ] || continue

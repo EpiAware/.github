@@ -24,6 +24,8 @@ on:
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # Cheap formatting/lint gate; a hung hook should die quickly.
     timeout-minutes: 20
     steps:
