@@ -4,7 +4,6 @@ import {
   exists,
   orgRepos,
   packagesBlock,
-  replaceBlock,
   type Repo,
   sectionOf,
   siteInstalls,
@@ -66,7 +65,7 @@ Deno.test("tableRow fills logo, links, stars and installs", () => {
       logoDark: null,
       installs: null,
     }),
-    "| | [B](https://github.com/EpiAware/B) | Does B. | – | – | " +
+    "| | [B](https://github.com/EpiAware/B) | Does B. | 0 | – | " +
       "[Source](https://github.com/EpiAware/B) |",
   );
   assert.match(
@@ -97,16 +96,6 @@ Deno.test("packagesBlock groups by section, sorted by name", () => {
   ]);
   assert.match(lines[6], /\[A\.jl\]/);
   assert.match(lines[7], /\[Z\.jl\]/);
-});
-
-Deno.test("replaceBlock only rewrites between the markers", () => {
-  const text =
-    "before\n<!-- packages:start (note) -->\nold\n<!-- packages:end -->\nafter";
-  assert.equal(
-    replaceBlock(text, "new"),
-    "before\n<!-- packages:start (note) -->\n\nnew\n\n<!-- packages:end -->\nafter",
-  );
-  assert.throws(() => replaceBlock("no markers", "x"));
 });
 
 Deno.test("orgRepos pages through the org and fails on an error", async () => {

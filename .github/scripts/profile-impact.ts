@@ -6,6 +6,8 @@
 //
 //   deno run --allow-net --allow-read --allow-write .github/scripts/profile-impact.ts
 
+import { fmt, replaceBlock } from "./readme.ts";
+
 export interface PackageStats {
   name: string;
   stars: number | null;
@@ -25,7 +27,6 @@ export interface Summary {
 
 const START = "<!-- impact:start";
 const END = "<!-- impact:end -->";
-const fmt = (n: number) => n.toLocaleString("en-GB");
 
 // The totals line and its note, as markdown.
 export function impactBlock(s: Summary): string {
@@ -48,15 +49,6 @@ export function impactBlock(s: Summary): string {
   ].join("\n");
 }
 
-// Replace the text between the impact markers, keeping the markers.
-export function replaceBlock(text: string, block: string): string {
-  const from = text.indexOf(START);
-  const to = text.indexOf(END);
-  if (from < 0 || to < from) throw new Error("impact markers not found");
-  const open = text.indexOf("\n", from) + 1;
-  return text.slice(0, open) + block + "\n" + text.slice(to);
-}
-
 async function main() {
   const url = Deno.env.get("STATS_URL") ??
     "https://epiaware.org/packages/stats.yml";
@@ -71,7 +63,7 @@ async function main() {
     return;
   }
   const old = await Deno.readTextFile(path);
-  const text = replaceBlock(old, impactBlock(summary));
+  const text = replaceBlock(old, START, END, impactBlock(summary));
   if (text !== old) {
     await Deno.writeTextFile(path, text);
     console.log("Impact stats refreshed.");

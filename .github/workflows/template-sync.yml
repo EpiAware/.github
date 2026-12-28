@@ -26,10 +26,10 @@
 #                          its own .github/sync-warnings-ignore.toml.
 #
 # Kit source. The kit is always EpiAware/EpiAwarePackageTools.jl, never the
-# caller's org. A package that is not the kit installs the latest REGISTERED
-# EpiAwarePackageTools into a throwaway environment, bounded by the
-# `EpiAwarePackageTools` compat entry in its own docs/Project.toml when it has
-# one. The sync therefore never emits code ahead of what the package resolves
+# caller's org. A package that is not the kit installs it into a throwaway
+# environment: the commit its own docs/Project.toml pins under `[sources]`, or
+# else the latest REGISTERED release within the compat entry there, if any.
+# The sync therefore never emits code ahead of what the package resolves
 # (EpiAware/EpiAwarePackageTools.jl#541). The kit repo itself (Project.toml
 # name `EpiAwarePackageTools`) uses its own checkout. Set `kit_ref` to install
 # a git ref of the kit instead, for testing an unreleased standard.
@@ -122,10 +122,10 @@ on:
         default: false
       kit_ref:
         description: >-
-          Git ref of EpiAware/EpiAwarePackageTools.jl to install instead of
-          the latest registered release, for example main to test an
-          unreleased standard. Empty installs the registered release. Ignored
-          in the kit repo, which always uses its own checkout.
+          Git ref of EpiAware/EpiAwarePackageTools.jl to install, for example
+          main to test an unreleased standard. Empty installs the commit
+          pinned in docs/Project.toml, or else the latest registered release.
+          Ignored in the kit repo, which always uses its own checkout.
         required: false
         type: string
         default: ''
@@ -194,12 +194,21 @@ jobs:
               # A throwaway env, bounded by the package's own docs compat so
               # the sync does not emit code its docs build cannot resolve.
               env_dir = mktempdir()
-              docs_project = joinpath("docs", "Project.toml")
+              docs_file = joinpath("docs", "Project.toml")
+              docs = isfile(docs_file) ? TOML.parsefile(docs_file) : Dict()
               ref = ENV["IN_KIT_REF"]
-              # A kit_ref install is deliberately unbounded.
-              bound = isfile(docs_project) && isempty(ref) ?
-                  get(get(TOML.parsefile(docs_project), "compat", Dict()),
-                      kit_name, nothing) : nothing
+              # Only the commit is read from `[sources]`, and only when it
+              # names the kit's own address.
+              source = get(get(docs, "sources", Dict()), kit_name, Dict())
+              if isempty(ref) &&
+                      chopsuffix(get(source, "url", ""), ".git") == kit_url
+                  ref = get(source, "rev", "")
+                  isempty(ref) ||
+                      println("kit commit from docs/Project.toml: ", ref)
+              end
+              # An install from a ref is deliberately unbounded.
+              bound = isempty(ref) ?
+                  get(get(docs, "compat", Dict()), kit_name, nothing) : nothing
               if bound !== nothing
                   open(joinpath(env_dir, "Project.toml"), "w") do io
                       # Julia 1.12 rejects a compat entry with no matching dep.
@@ -359,6 +368,8 @@ jobs:
             echo "        unregistered_sources = ..., org = \"...\"])'"
             echo '```'
             echo
+            echo "If \`docs/Project.toml\` pins the kit under \`[sources]\`, pass"
+            echo "that \`url\` and \`rev\` to \`Pkg.add\` instead of the name."
             echo "Use the same \`ad\`, \`benchmarks\`, \`downgrade_compat\`,"
             echo "\`unregistered_sources\`, \`freshen_reusable_refs\` and \`org\`"
             echo "options as the caller of the sync (omitted ones are detected)."
@@ -560,7 +571,9 @@ jobs:
           reverts it.
 
           1. **Fix the drift here.** Re-apply the standard locally and commit
-             the result. Use the same options as the caller of the sync.
+             the result. Use the same options as the caller of the sync. If
+             docs/Project.toml pins the kit under \`[sources]\`, pass that
+             \`url\` and \`rev\` to \`Pkg.add\` instead of the name.
 
                  julia -e 'using Pkg; Pkg.activate(; temp = true);
                  Pkg.add("EpiAwarePackageTools");

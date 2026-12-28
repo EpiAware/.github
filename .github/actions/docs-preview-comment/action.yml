@@ -25,13 +25,17 @@ runs:
           `;
 
           // Get existing comments to avoid duplicates
-          const comments = await github.rest.issues.listComments({
-            owner: repo_owner,
-            repo: repo_name,
-            issue_number: pr_number
-          });
+          const comments = await github.paginate(
+            github.rest.issues.listComments,
+            {
+              owner: repo_owner,
+              repo: repo_name,
+              issue_number: pr_number,
+              per_page: 100
+            }
+          );
 
-          const bot_comment = comments.data.find(comment =>
+          const bot_comment = comments.find(comment =>
             comment.user.login === 'github-actions[bot]' &&
             comment.body.includes('Documentation preview')
           );

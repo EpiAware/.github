@@ -1,23 +1,12 @@
 // Rebuilds the package tables in profile/README.md between the packages
-// markers. Which section a repository appears in comes from its GitHub
-// topics, so a new repository shows up once it is tagged:
-//
-//   epiaware-stable        Supported, Stable
-//   epiaware-maturing      Supported, Maturing
-//   epiaware-tooling       Supported, Tooling
-//   epiaware-experimental  Experimental
-//
-// For each package it fills in the logo (with its dark version where the
-// repository has one), the name and link, the repository description, the
-// stars, the installs (unique users without CI, from the epiaware.org stats, or
-// "–" for a package not there) and the Docs and Source links. Only public,
-// unarchived EpiAware repositories are listed.
-//
-// If GitHub or the stats cannot be read, or no repository has a section topic yet, the
-// README is left as it is.
+// markers. A repository's GitHub topics decide its section (see SECTIONS), so
+// a new one shows up once it is tagged. If GitHub or the stats cannot be read,
+// or no repository has a section topic, the README is left as it is.
 //
 //   deno run --allow-net --allow-env=GITHUB_TOKEN --allow-read=profile \
 //     --allow-write=profile .github/scripts/profile-packages.ts
+
+import { fmt, replaceBlock } from "./readme.ts";
 
 export const ORG = "EpiAware";
 const PATH = "profile/README.md";
@@ -35,7 +24,6 @@ export const SECTIONS = [
   { topic: "epiaware-experimental", title: "Experimental", tier: null },
 ];
 
-// The fields used from the GitHub repositories API.
 export interface Repo {
   name: string;
   html_url: string;
@@ -56,8 +44,6 @@ export interface Row {
   installs: number | null;
 }
 
-const fmt = (n: number) => n.toLocaleString("en-GB");
-const cell = (n: number | null | undefined) => (n ? fmt(n) : "–");
 // Keep table cells on one line and free of column breaks.
 const clean = (s: string) =>
   s.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
@@ -93,8 +79,8 @@ export function tableRow(row: Row): string {
     logoCell(row),
     `[${repo.name}](${docs ?? repo.html_url})`,
     clean(repo.description ?? ""),
-    cell(repo.stargazers_count),
-    cell(row.installs),
+    fmt(repo.stargazers_count),
+    row.installs ? fmt(row.installs) : "–",
     links,
   ];
   return "|" + cells.map((c) => (c ? ` ${c} ` : " ")).join("|") + "|";
@@ -124,15 +110,6 @@ export function packagesBlock(rows: Row[]): string {
   return parts.join("\n").trimEnd();
 }
 
-// Replace the text between the packages markers, keeping the markers.
-export function replaceBlock(text: string, block: string): string {
-  const from = text.indexOf(START);
-  const to = text.indexOf(END);
-  if (from < 0 || to < from) throw new Error("packages markers not found");
-  const open = text.indexOf("\n", from) + 1;
-  return text.slice(0, open) + "\n" + block + "\n\n" + text.slice(to);
-}
-
 type Get = (url: string, init?: RequestInit) => Promise<Response>;
 
 // Every public repository in the org, a page at a time.
@@ -159,7 +136,6 @@ export async function orgRepos(get: Get, token?: string): Promise<Repo[]> {
   }
 }
 
-// Whether a URL exists, without keeping the body.
 export async function exists(get: Get, url: string): Promise<boolean> {
   try {
     const res = await get(url, { method: "HEAD" });
@@ -229,7 +205,7 @@ async function main() {
     return;
   }
   const old = await Deno.readTextFile(PATH);
-  const text = replaceBlock(old, packagesBlock(rows));
+  const text = replaceBlock(old, START, END, `\n${packagesBlock(rows)}\n`);
   if (text !== old) {
     await Deno.writeTextFile(PATH, text);
     console.log(`Package tables refreshed: ${rows.length} packages.`);
