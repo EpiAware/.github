@@ -32,9 +32,9 @@ The [packages page](https://epiaware.org/packages/) shows the latest release of 
 ### Impact
 
 <!-- impact:start (refreshed weekly by .github/workflows/profile-impact.yml from epiaware.org; do not edit by hand) -->
-**33** GitHub stars · **591** Julia installs · **59** releases · **2** packages depend on ours · **9** people opened issues or pull requests
+**33** GitHub stars · **880** Julia installs · **59** releases · **2** packages depend on ours · **8** people opened issues or pull requests
 
-<sub>Across the 15 packages on the [packages page](https://epiaware.org/packages/). Installs are unique users of the Julia package server, leaving out CI. Updated 20 Dec 2026 from GitHub, the Julia package server and the General registry.</sub>
+<sub>Across the 16 packages on the [packages page](https://epiaware.org/packages/). Installs are unique users of the Julia package server, leaving out CI. Updated 28 Dec 2026 from GitHub, the Julia package server and the General registry.</sub>
 <!-- impact:end -->
 
 <!-- packages:start (rebuilt weekly by .github/workflows/profile-packages.yml from repository topics; do not edit by hand) -->
