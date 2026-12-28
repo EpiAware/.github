@@ -59,7 +59,7 @@ on:
         description: 'Directories to process for coverage (comma separated)'
         required: false
         type: string
-        default: 'src'
+        default: 'src,ext'
       coverage_flags:
         description: 'Codecov flag for this upload'
         required: false
